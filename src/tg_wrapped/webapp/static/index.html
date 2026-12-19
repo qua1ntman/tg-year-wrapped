@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Telegram Year Wrapped — Итоги года</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main class="container">
+    <header class="hero">
+      <div class="hero-top">
+        <span class="badge" id="modeBadge">100% локально</span>
+        <span class="privacy-tag">🔒 Переписки не покидают устройство</span>
+      </div>
+      <h1>Итоги года в Telegram</h1>
+      <p class="subtitle">
+        Выбери файл <code>result.json</code> из Telegram Desktop — анализ, графики и 5 PNG-карточек
+        создаются прямо в твоём браузере.
+      </p>
+    </header>
+
+    <section class="card" id="inputCard">
+      <div class="dropzone" id="dropzone" role="button" tabindex="0">
+        <input type="file" id="fileInput" accept=".json,application/json" hidden />
+        <div class="drop-icon">📂</div>
+        <div class="drop-title" id="dropTitle">Выбери или перетащи result.json</div>
+        <div class="drop-hint" id="dropHint">Считается локально на твоём устройстве без отправки истории на сервер</div>
+      </div>
+
+      <div class="options">
+        <div class="field">
+          <label for="yearSelect">Основной год</label>
+          <select id="yearSelect">
+            <option value="2026" selected>2026 год (текущий)</option>
+            <option value="2025">2025 год</option>
+            <option value="2024">2024 год</option>
+            <option value="2023">2023 год</option>
+            <option value="">Все доступные годы</option>
+          </select>
+        </div>
+      </div>
+
+      <button class="btn btn-primary" id="analyzeBtn" disabled>
+        ✨ Посчитать итоги года
+      </button>
+
+      <div class="progress-wrap hidden" id="progressWrap">
+        <div class="progress-bar-bg">
+          <div class="progress-bar-fill" id="progressFill"></div>
+        </div>
+        <div class="progress-text" id="progressText">Подготовка...</div>
+      </div>
+
+      <div class="alert alert-error hidden" id="errorBox"></div>
+    </section>
+
+    <section class="card hidden" id="ownerCard">
+      <h2>Кто ты в этом чате?</h2>
+      <p class="muted small" style="margin-top:0;">
+        В экспорте отдельного чата не указан владелец профиля — выбери себя и нажми «Пересчитать».
+      </p>
+      <div class="field">
+        <select id="ownerSelect"></select>
+      </div>
+      <button class="btn btn-primary" id="recalcOwnerBtn" style="margin-top:10px;">
+        ✅ Посчитать для выбранного участника
+      </button>
+    </section>
+
+    <section class="hidden" id="resultsSection">
+      <div class="card results-head">
+        <div class="results-head-row">
+          <div>
+            <div class="muted small">Готовый отчёт</div>
+            <h2 id="resTitle" style="margin:2px 0 0;">Итоги 2026</h2>
+          </div>
+          <select id="activeYearSelect" class="year-mini hidden"></select>
+        </div>
+        <div class="alert alert-warn hidden" id="emptyYearBox"></div>
+
+        <div class="actions" style="margin-top:12px;">
+          <button class="btn btn-primary hidden" id="sendReportBtn">
+            🚀 Отправить итоги в чат с ботом (~20 КБ)
+          </button>
+          <button class="btn btn-primary hidden" id="closeAppBtn">
+            📊 Открыть итоги в чате
+          </button>
+          <div class="alert alert-success hidden" id="successBox"></div>
+        </div>
+      </div>
+
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="slides" type="button">📊 Слайды (8)</button>
+        <button class="tab" data-tab="cards" type="button">🖼 Карточки (5)</button>
+        <button class="tab" data-tab="chats" type="button">👥 Чаты</button>
+      </nav>
+
+      <!-- Tab: Slides & Charts -->
+      <div class="tab-panel" id="panel-slides">
+        <div class="card">
+          <div class="slide-nav">
+            <button class="btn-chip" id="prevSlideBtn" type="button">⬅️</button>
+            <span id="slideCounter" class="slide-counter">1 / 8</span>
+            <button class="btn-chip" id="nextSlideBtn" type="button">➡️</button>
+          </div>
+          <div id="slideContent" class="slide-body"></div>
+        </div>
+
+        <div class="card">
+          <h3>📅 Календарь активности</h3>
+          <div class="heatmap-wrap" id="heatmapContainer"></div>
+        </div>
+
+        <div class="card">
+          <h3>🕒 По часам (00–23)</h3>
+          <div id="hoursChartContainer"></div>
+        </div>
+
+        <div class="card">
+          <h3>📈 По месяцам</h3>
+          <div id="monthsChartContainer"></div>
+        </div>
+      </div>
+
+      <!-- Tab: 5 PNG Cards -->
+      <div class="tab-panel hidden" id="panel-cards">
+        <div class="card">
+          <p class="muted small" style="margin-top:0;">
+            Все 5 карточек (1080×1350) отрисованы прямо в браузере на HTML5 Canvas.
+          </p>
+          <button class="btn btn-primary" id="downloadAllCardsBtn" type="button">
+            💾 Скачать все 5 PNG-карточек
+          </button>
+          <div id="cardsPreviewList" class="cards-grid"></div>
+        </div>
+      </div>
+
+      <!-- Tab: Chats Search -->
+      <div class="tab-panel hidden" id="panel-chats">
+        <div class="card">
+          <div class="controls">
+            <input id="chatSearchInput" type="search" placeholder="Поиск по чату..." />
+            <select id="chatTypeFilter">
+              <option value="all">Все типы</option>
+              <option value="personal">Личные</option>
+              <option value="group">Группы</option>
+              <option value="saved">Избранное</option>
+            </select>
+          </div>
+          <div id="chatsTableWrap" class="table-wrap"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="actions" style="margin-top:0;">
+          <button class="btn btn-secondary" id="downloadJsonBtn" type="button">
+            📄 Скачать JSON-отчёт
+          </button>
+          <button class="btn btn-secondary" id="shrinkZipBtn" type="button">
+            📦 Сжать выбранный год в .zip
+          </button>
+          <button class="btn btn-secondary hidden" id="openBrowserBtn" type="button">
+            🌐 Открыть в браузере (если файл не скачивается)
+          </button>
+        </div>
+        <div class="muted small" id="zipStatus" style="margin-top:8px;"></div>
+      </div>
+    </section>
+
+    <details class="card help-card">
+      <summary>📖 Как выгрузить result.json за 1 минуту</summary>
+      <ol class="help-list">
+        <li>Открой <b>Telegram Desktop</b> → <b>Настройки → Продвинутые → Экспорт данных из Telegram</b>.</li>
+        <li>Отметь <b>Личные чаты</b> и <b>Приватные группы</b>.</li>
+        <li><b>Сними галочки с медиа</b> (фото, видео, войсы, стикеры) — их статистика всё равно останется в JSON.</li>
+        <li>В поле <b>Формат</b> выбери <b>JSON</b> (не HTML) и нажми «Экспортировать».</li>
+        <li>Выбери получившийся файл <code>result.json</code> выше.</li>
+      </ol>
+    </details>
+  </main>
+
+  <script src="./config.js"></script>
+  <script src="./export_processor.js"></script>
+  <script src="./analytics_engine.js"></script>
+  <script src="./canvas_cards.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

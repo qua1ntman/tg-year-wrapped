@@ -1,0 +1,17 @@
+.env
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+data/
+gh-pages/
+sample_output/
+output/
+*.db
+*.sqlite3
+*.session
+*.session-journal
+.pytest_cache/
