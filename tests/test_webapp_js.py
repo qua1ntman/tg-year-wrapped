@@ -217,3 +217,191 @@ def test_js_streaming_filter_single_chat_and_candidates(tmp_path: Path) -> None:
     preview = inspect_export_metadata(out_zip)
     assert preview.is_full_export is False
     assert preview.chat_title == "Дима"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is required for app.js DOM test")
+def test_app_js_select_and_analyze_json_no_runtime_errors(tmp_path: Path) -> None:
+    """Execute real app.js + export_processor.js + analytics_engine.js in a minimal DOM mock."""
+    static_dir = _JS_MODULE.parent
+    sample_export = {
+        "personal_information": {"user_id": 1001, "first_name": "Алексей"},
+        "chats": {
+            "list": [
+                {
+                    "name": "Маша",
+                    "type": "personal_chat",
+                    "id": 2002,
+                    "messages": [
+                        {
+                            "id": 1,
+                            "type": "message",
+                            "date": "2026-05-10T20:15:00",
+                            "from": "Алексей",
+                            "from_id": "user1001",
+                            "text": "Привет! Погнали на кофе сегодня",
+                        },
+                        {
+                            "id": 2,
+                            "type": "message",
+                            "date": "2026-05-10T20:16:00",
+                            "from": "Маша",
+                            "from_id": "user2002",
+                            "text": "Давай, кофе звучит отлично!",
+                        },
+                    ],
+                }
+            ]
+        },
+    }
+    sample_json = json.dumps(sample_export, ensure_ascii=False)
+    sample_path = tmp_path / "result.json"
+    sample_path.write_text(sample_json, encoding="utf-8")
+
+    runner_js = f"""
+const fs = require("fs");
+const vm = require("vm");
+
+function makeClassList(initial) {{
+  const set = new Set(initial || []);
+  return {{
+    add: (...c) => c.forEach((x) => set.add(x)),
+    remove: (...c) => c.forEach((x) => set.delete(x)),
+    contains: (x) => set.has(x),
+  }};
+}}
+
+function makeEl(id, hidden) {{
+  const listeners = new Map();
+  return {{
+    id,
+    textContent: "",
+    innerHTML: "",
+    value: "",
+    disabled: false,
+    dataset: {{}},
+    files: [],
+    options: [],
+    style: {{}},
+    classList: makeClassList(hidden ? ["hidden"] : []),
+    addEventListener(type, fn) {{
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    }},
+    async dispatch(type, ev) {{
+      const list = listeners.get(type) || [];
+      for (const fn of list) await fn(ev || {{ preventDefault() {{}} }});
+    }},
+    appendChild(child) {{
+      if (id === "yearSelect" || id === "activeYearSelect" || id === "ownerSelect") {{
+        this.options.push(child);
+      }}
+      return child;
+    }},
+    insertBefore(child) {{ return child; }},
+    click() {{ return this.dispatch("click"); }},
+  }};
+}}
+
+const els = new Map();
+const hiddenIds = new Set([
+  "progressWrap", "errorBox", "ownerCard", "resultsSection",
+  "activeYearSelect", "emptyYearBox", "sendReportBtn", "closeAppBtn",
+  "successBox", "openBrowserBtn", "openBrowserTopBtn", "panel-cards", "panel-chats"
+]);
+function getEl(id) {{
+  if (!els.has(id)) els.set(id, makeEl(id, hiddenIds.has(id)));
+  return els.get(id);
+}}
+
+// Seed yearSelect default option
+const ys = getEl("yearSelect");
+ys.value = "2026";
+ys.options = [{{ value: "2026" }}, {{ value: "2025" }}, {{ value: "" }}];
+
+const winListeners = new Map();
+const runtimeErrors = [];
+const sandbox = {{
+  console,
+  setTimeout,
+  clearTimeout,
+  URL,
+  URLSearchParams,
+  TextDecoder,
+  TextEncoder,
+  Uint8Array,
+  DataView,
+  Blob,
+  Headers,
+  fetch: async () => ({{ ok: false, status: 404, text: async () => "" }}),
+  window: null,
+  document: {{
+    getElementById: getEl,
+    querySelectorAll: () => [],
+    createElement: (tag) => makeEl(tag, false),
+    body: {{ appendChild() {{}} }},
+  }},
+}};
+sandbox.window = sandbox;
+sandbox.window.location = {{ hostname: "qua1ntman.github.io", search: "", href: "https://qua1ntman.github.io/tg-year-wrapped/" }};
+sandbox.window.Telegram = {{ WebApp: {{ initData: "user=%7B%22id%22%3A1001%7D", initDataUnsafe: {{ user: {{ id: 1001 }} }}, ready() {{}}, expand() {{}}, openLink() {{}}, close() {{}} }} }};
+sandbox.window.TG_WRAPPED_CONFIG = {{ apiBaseUrl: "", defaultYear: 2026 }};
+sandbox.window.addEventListener = (t, fn) => {{
+  if (!winListeners.has(t)) winListeners.set(t, []);
+  winListeners.get(t).push(fn);
+}};
+
+// Load real browser scripts in exact index.html order
+for (const fname of ["export_processor.js", "analytics_engine.js", "canvas_cards.js", "app.js"]) {{
+  const code = fs.readFileSync({json.dumps(str(static_dir))} + "/" + fname, "utf8");
+  vm.runInNewContext(code, sandbox, {{ filename: fname }});
+}}
+
+(async () => {{
+  const rawBuf = fs.readFileSync({json.dumps(str(sample_path))});
+  const blob = new Blob([rawBuf], {{ type: "application/json" }});
+  const fakeFile = {{
+    name: "result.json",
+    size: rawBuf.byteLength,
+    slice: (a, b) => blob.slice(a, b),
+    stream: () => blob.stream(),
+  }};
+
+  const fi = getEl("fileInput");
+  fi.files = [fakeFile];
+  await fi.dispatch("change");
+
+  const hint = getEl("dropHint").textContent;
+  const analyzeBtn = getEl("analyzeBtn");
+  const errText = getEl("errorBox").textContent;
+  if (errText) runtimeErrors.push(errText);
+  if (analyzeBtn.disabled) throw new Error("analyzeBtn stayed disabled! err=" + errText);
+  if (!hint.includes("Б")) throw new Error("dropHint missing formatted size: " + hint);
+
+  await analyzeBtn.dispatch("click");
+  // Wait a tick for async slice().arrayBuffer() + setTimeout(0)
+  await new Promise((r) => setTimeout(r, 80));
+
+  const resHidden = getEl("resultsSection").classList.contains("hidden");
+  const slideHtml = getEl("slideContent").innerHTML;
+  const errAfter = getEl("errorBox").textContent;
+  if (errAfter) runtimeErrors.push(errAfter);
+  if (resHidden) throw new Error("resultsSection stayed hidden! err=" + errAfter);
+  if (!slideHtml.includes("2026")) throw new Error("slideContent missing year 2026: " + slideHtml);
+
+  console.log(JSON.stringify({{ ok: true, hint, errors: runtimeErrors, resTitle: getEl("resTitle").textContent }}));
+}})().catch((err) => {{
+  console.error(err);
+  process.exit(1);
+}});
+"""
+    completed = subprocess.run(
+        ["node", "-e", runner_js],
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    out = json.loads(completed.stdout.strip())
+    assert out["ok"] is True
+    assert out["errors"] == []
+    assert "2026" in out["resTitle"]

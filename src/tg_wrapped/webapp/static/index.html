@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Telegram Year Wrapped — Итоги года</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="stylesheet" href="./style.css" />
+  <link rel="stylesheet" href="./style.css?v=2" />
 </head>
 <body>
   <main class="container">
@@ -22,12 +22,12 @@
     </header>
 
     <section class="card" id="inputCard">
-      <div class="dropzone" id="dropzone" role="button" tabindex="0">
-        <input type="file" id="fileInput" accept=".json,application/json" hidden />
+      <input type="file" id="fileInput" class="sr-only" />
+      <label for="fileInput" class="dropzone" id="dropzone" tabindex="0">
         <div class="drop-icon">📂</div>
         <div class="drop-title" id="dropTitle">Выбери или перетащи result.json</div>
         <div class="drop-hint" id="dropHint">Считается локально на твоём устройстве без отправки истории на сервер</div>
-      </div>
+      </label>
 
       <div class="options">
         <div class="field">
@@ -44,6 +44,10 @@
 
       <button class="btn btn-primary" id="analyzeBtn" disabled>
         ✨ Посчитать итоги года
+      </button>
+
+      <button class="btn btn-secondary hidden" id="openBrowserTopBtn" type="button" style="margin-top:8px;">
+        🌐 Открыть в браузере (если файл не выбирается)
       </button>
 
       <div class="progress-wrap hidden" id="progressWrap">
@@ -181,10 +185,10 @@
     </details>
   </main>
 
-  <script src="./config.js"></script>
-  <script src="./export_processor.js"></script>
-  <script src="./analytics_engine.js"></script>
-  <script src="./canvas_cards.js"></script>
-  <script src="./app.js"></script>
+  <script src="./config.js?v=2"></script>
+  <script src="./export_processor.js?v=2"></script>
+  <script src="./analytics_engine.js?v=2"></script>
+  <script src="./canvas_cards.js?v=2"></script>
+  <script src="./app.js?v=2"></script>
 </body>
 </html>

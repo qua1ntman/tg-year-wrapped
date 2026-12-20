@@ -72,6 +72,7 @@
   const downloadJsonBtn = document.getElementById("downloadJsonBtn");
   const shrinkZipBtn = document.getElementById("shrinkZipBtn");
   const openBrowserBtn = document.getElementById("openBrowserBtn");
+  const openBrowserTopBtn = document.getElementById("openBrowserTopBtn");
   const zipStatus = document.getElementById("zipStatus");
 
   let selectedFile = null;
@@ -84,7 +85,18 @@
   if (isMiniApp) {
     modeBadge.textContent = "Mini App • 100% локально";
     openBrowserBtn.classList.remove("hidden");
+    if (openBrowserTopBtn) openBrowserTopBtn.classList.remove("hidden");
   }
+
+  window.addEventListener("error", (ev) => {
+    const msg = ev && ev.message ? ev.message : "Неизвестная ошибка скрипта.";
+    showError(`Ошибка интерфейса: ${msg}`);
+  });
+  window.addEventListener("unhandledrejection", (ev) => {
+    const reason = ev && ev.reason;
+    const msg = reason && reason.message ? reason.message : String(reason || "Неизвестная ошибка.");
+    showError(`Ошибка обработки: ${msg}`);
+  });
 
   function escapeHtml(val) {
     return String(val === null || val === undefined ? "" : val)
@@ -166,25 +178,32 @@
       yearSelect.value = yStr;
     }
   }
-  const healthUrl = `${apiBase}/api/health`;
-  fetchJson(healthUrl)
-    .then(({ res, data }) => {
-      if (res.ok && data && data.ok) {
-        botConnected = Boolean(data.bot_connected);
-        if (data.default_year) {
-          const yStr = String(data.default_year);
-          if (Array.from(yearSelect.options).some((o) => o.value === yStr)) {
-            yearSelect.value = yStr;
+  const isStaticPagesHost =
+    !apiBase &&
+    typeof window !== "undefined" &&
+    window.location &&
+    /\.github\.io$/i.test(window.location.hostname || "");
+  if (!isStaticPagesHost) {
+    const healthUrl = `${apiBase}/api/health`;
+    fetchJson(healthUrl)
+      .then(({ res, data }) => {
+        if (res.ok && data && data.ok) {
+          botConnected = Boolean(data.bot_connected);
+          if (data.default_year) {
+            const yStr = String(data.default_year);
+            if (Array.from(yearSelect.options).some((o) => o.value === yStr)) {
+              yearSelect.value = yStr;
+            }
+          }
+          if (botConnected && isMiniApp && analysisResult) {
+            sendReportBtn.classList.remove("hidden");
           }
         }
-        if (botConnected && isMiniApp && analysisResult) {
-          sendReportBtn.classList.remove("hidden");
-        }
-      }
-    })
-    .catch(() => {
-      botConnected = false;
-    });
+      })
+      .catch(() => {
+        botConnected = false;
+      });
+  }
 
   // Dropzone
   function setSelectedFile(file) {
@@ -205,16 +224,18 @@
     }
     selectedFile = file;
     dropTitle.textContent = file.name;
-    dropHint.textContent = `Размер: ${formatBytes(file.size)} • Нажми, чтобы заменить`;
+    dropHint.textContent = `Размер: ${fmtBytes(file.size)} • Нажми, чтобы заменить`;
     analyzeBtn.disabled = false;
   }
 
-  dropzone.addEventListener("click", () => fileInput.click());
   dropzone.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       fileInput.click();
     }
+  });
+  fileInput.addEventListener("click", () => {
+    fileInput.value = "";
   });
   fileInput.addEventListener("change", () => {
     if (fileInput.files && fileInput.files[0]) setSelectedFile(fileInput.files[0]);
@@ -672,11 +693,16 @@
     if (tg && typeof tg.close === "function") tg.close();
   });
 
-  openBrowserBtn.addEventListener("click", () => {
+  function openInExternalBrowser() {
     if (tg && typeof tg.openLink === "function") {
       tg.openLink(window.location.href);
     } else {
       window.open(window.location.href, "_blank");
     }
-  });
+  }
+
+  openBrowserBtn.addEventListener("click", openInExternalBrowser);
+  if (openBrowserTopBtn) {
+    openBrowserTopBtn.addEventListener("click", openInExternalBrowser);
+  }
 })();

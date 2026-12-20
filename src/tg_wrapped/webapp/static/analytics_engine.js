@@ -1505,7 +1505,11 @@
 
   async function analyzeExportFile(file, options, onProgress) {
     const opts = Object.assign({ totalBytes: file.size }, options || {});
-    return analyzeTelegramExportStream(file.stream(), opts, onProgress);
+    const source =
+      TGExportProcessor && typeof TGExportProcessor.fileToChunkIterable === "function"
+        ? TGExportProcessor.fileToChunkIterable(file, 1024 * 1024)
+        : file.stream();
+    return analyzeTelegramExportStream(source, opts, onProgress);
   }
 
   return {

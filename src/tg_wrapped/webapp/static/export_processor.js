@@ -782,11 +782,61 @@
   }
 
   /**
+   * Read a browser File/Blob in chunks with universal WebView compatibility
+   * (prefers slice().arrayBuffer() with UI yield, falls back to stream() or FileReader).
+   */
+  async function* fileToChunkIterable(file, chunkSize) {
+    const step = Number(chunkSize || 1024 * 1024);
+    const total = Number(file && file.size ? file.size : 0);
+
+    if (file && typeof file.slice === "function" && total >= 0) {
+      let sampleCanArrayBuffer = false;
+      try {
+        sampleCanArrayBuffer = typeof Blob !== "undefined" && typeof Blob.prototype.arrayBuffer === "function";
+      } catch (_err) {
+        sampleCanArrayBuffer = false;
+      }
+      if (sampleCanArrayBuffer) {
+        for (let offset = 0; offset < total; offset += step) {
+          const slice = file.slice(offset, Math.min(total, offset + step));
+          const buf = await slice.arrayBuffer();
+          yield new Uint8Array(buf);
+          // Yield to event loop so progress bar repaints smoothly in WebView
+          await new Promise((r) => setTimeout(r, 0));
+        }
+        return;
+      }
+      if (typeof FileReader !== "undefined") {
+        for (let offset = 0; offset < total; offset += step) {
+          const slice = file.slice(offset, Math.min(total, offset + step));
+          const buf = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(reader.error || new Error("Ошибка чтения файла."));
+            reader.readAsArrayBuffer(slice);
+          });
+          yield new Uint8Array(buf);
+          await new Promise((r) => setTimeout(r, 0));
+        }
+        return;
+      }
+    }
+
+    if (file && typeof file.stream === "function") {
+      yield* chunkIteratorFromSource(file.stream());
+      return;
+    }
+
+    throw new Error("Браузер не поддерживает чтение выбранного файла.");
+  }
+
+  /**
    * High-level browser API: stream-filter a File object and compress it into a .zip Uint8Array.
    */
   async function processExportFile(file, options, onProgress) {
     const opts = Object.assign({ totalBytes: file.size }, options || {});
-    const { filteredJson, stats } = await filterTelegramExportStream(file.stream(), opts, onProgress);
+    const source = fileToChunkIterable(file, 1024 * 1024);
+    const { filteredJson, stats } = await filterTelegramExportStream(source, opts, onProgress);
 
     const encoder = new TextEncoder();
     const jsonBytes = encoder.encode(filteredJson);
@@ -1251,6 +1301,7 @@
   return {
     crc32,
     buildZipArchive,
+    fileToChunkIterable,
     filterTelegramExportStream,
     streamTelegramExportChats,
     processExportFile,
