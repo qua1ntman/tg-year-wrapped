@@ -70,9 +70,7 @@ def _build_export_help_text(webapp_url: str | None) -> str:
         "3. Отметь нужные разделы (личные чаты, приватные группы). Медиа можно <b>отключить</b>, "
         "чтобы файл весил мало и выгрузился за минуту.\n"
         "4. Внизу в пункте <b>Формат</b> выбери <b>JSON</b> (не HTML!).\n"
-        f"{step5}\n\n"
-        "💡 <i>Если экспорт огромный даже в ZIP: используй локальный CLI "
-        "<code>tg-wrapped analyze result.json</code> на своём ПК.</i>"
+        f"{step5}"
         f"{pointer_block}"
     )
 
