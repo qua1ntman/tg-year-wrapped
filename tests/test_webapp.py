@@ -16,7 +16,7 @@ import aiohttp
 from aiohttp.test_utils import TestClient, TestServer
 import pytest
 
-from tg_wrapped.bot.keyboards import export_help_keyboard, main_menu_keyboard, webapp_reply_keyboard
+from tg_wrapped.bot.keyboards import main_menu_keyboard, webapp_reply_keyboard
 from tg_wrapped.config import Settings
 from tg_wrapped.storage.repository import ReportRepository
 from tg_wrapped.webapp.auth import WebAppAuthError, validate_init_data
@@ -120,18 +120,12 @@ def test_main_menu_keyboard_webapp_https_guard() -> None:
             assert btn.web_app is None
             assert btn.url is None
 
-    # Reply keyboard and export-help keyboard enforce HTTPS
+    # Reply keyboard enforces HTTPS
     rkb_https = webapp_reply_keyboard(https_url)
     assert rkb_https is not None
     assert rkb_https.keyboard[0][0].web_app is not None
     assert rkb_https.keyboard[0][0].web_app.url == https_url
     assert webapp_reply_keyboard(http_url) is None
-
-    ekb_https = export_help_keyboard(https_url)
-    assert ekb_https is not None
-    assert ekb_https.inline_keyboard[0][0].web_app is not None
-    assert ekb_https.inline_keyboard[0][0].web_app.url == https_url
-    assert export_help_keyboard(http_url) is None
 
 
 async def test_webapp_server_routes_and_upload(tmp_path: Path) -> None:

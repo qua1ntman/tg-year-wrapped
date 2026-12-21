@@ -83,22 +83,6 @@ def webapp_reply_keyboard(webapp_url: str | None) -> ReplyKeyboardMarkup | None:
     )
 
 
-def export_help_keyboard(webapp_url: str | None = None) -> InlineKeyboardMarkup | None:
-    """Optional inline keyboard with Mini App button under export instructions."""
-    if not _is_https_url(webapp_url):
-        return None
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text="📦 Открыть Mini App и сжать экспорт",
-                    web_app=WebAppInfo(url=str(webapp_url).strip()),
-                )
-            ]
-        ]
-    )
-
-
 def slide_keyboard(
     report: YearWrappedReport,
     slide_idx: int,

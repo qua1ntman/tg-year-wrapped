@@ -231,6 +231,46 @@ async def test_cmd_start_shows_commands_list(tmp_path: Path) -> None:
         assert needle in first_text
 
 
+async def test_export_help_uses_reply_keyboard_and_bottom_pointer(tmp_path: Path) -> None:
+    from aiogram.types import Message, ReplyKeyboardMarkup
+
+    from tg_wrapped.bot.handlers.start import cb_export_help, cmd_export_help
+
+    url = "https://qua1ntman.github.io/tg-year-wrapped/"
+    settings = Settings(bot_token="123456:TEST", data_dir=tmp_path, webapp_url=url)
+
+    msg = MagicMock(spec=Message)
+    msg.answer = AsyncMock()
+    await cmd_export_help(msg, settings)
+
+    msg.answer.assert_awaited_once()
+    cmd_text = msg.answer.await_args.args[0]
+    cmd_markup = msg.answer.await_args.kwargs["reply_markup"]
+    assert "👇" in cmd_text
+    assert "✨ Посчитать итоги (Mini App)" in cmd_text
+    assert "кнопка ниже" not in cmd_text
+    assert isinstance(cmd_markup, ReplyKeyboardMarkup)
+    assert cmd_markup.keyboard[0][0].web_app is not None
+    assert cmd_markup.keyboard[0][0].web_app.url == url
+
+    cb = MagicMock(spec=CallbackQuery)
+    cb.answer = AsyncMock()
+    cb.message = MagicMock()
+    cb.message.answer = AsyncMock()
+    await cb_export_help(cb, settings)
+
+    cb.answer.assert_awaited_once()
+    cb.message.answer.assert_awaited_once()
+    cb_text = cb.message.answer.await_args.args[0]
+    cb_markup = cb.message.answer.await_args.kwargs["reply_markup"]
+    assert "👇" in cb_text
+    assert "✨ Посчитать итоги (Mini App)" in cb_text
+    assert "кнопка ниже" not in cb_text
+    assert isinstance(cb_markup, ReplyKeyboardMarkup)
+    assert cb_markup.keyboard[0][0].web_app is not None
+    assert cb_markup.keyboard[0][0].web_app.url == url
+
+
 async def test_handle_web_app_data_saves_and_replies_slide(tmp_path: Path) -> None:
     import json
     from aiogram.types import Message, WebAppData

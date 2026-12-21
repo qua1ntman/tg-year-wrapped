@@ -11,7 +11,6 @@ from aiogram.types import CallbackQuery, Message
 
 from tg_wrapped.bot.keyboards import (
     delete_confirm_keyboard,
-    export_help_keyboard,
     main_menu_keyboard,
     slide_keyboard,
     webapp_reply_keyboard,
@@ -40,19 +39,42 @@ _START_TEXT = (
     "{commands_block}"
 )
 
-_EXPORT_HELP_TEXT = (
-    "📖 <b>Как выгрузить переписки из Telegram Desktop</b>\n\n"
-    "1. Открой <b>Telegram Desktop</b> на компьютере.\n"
-    "2. Зайди в <b>Настройки → Продвинутые → Экспорт данных из Telegram</b> "
-    "(<i>Settings → Advanced → Export Telegram data</i>).\n"
-    "3. Отметь нужные разделы (личные чаты, приватные группы). Медиа можно <b>отключить</b>, "
-    "чтобы файл весил мало и выгрузился за минуту.\n"
-    "4. Внизу в пункте <b>Формат</b> выбери <b>JSON</b> (не HTML!).\n"
-    "5. Открой наш <b>Mini App</b> (кнопка ниже) — он прямо в браузере вырежет только текущий год, "
-    "сожмёт файл в крошечный <b>.zip</b> и отправит мне. Или сожми <code>result.json</code> в <b>.zip</b> вручную и пришли сюда.\n\n"
-    "💡 <i>Если экспорт огромный даже в ZIP: используй локальный CLI "
-    "<code>tg-wrapped analyze result.json</code> на своём ПК.</i>"
+_QUICK_LAUNCH_POINTER = (
+    "👇 <b>Кнопка быстрого запуска:</b> нажми «✨ Посчитать итоги (Mini App)» внизу — "
+    "после расчёта на устройстве можно отправить итоги прямо в этот чат и получить "
+    "5 PNG-карточек и HTML-отчёт как обычные фото и файл."
 )
+
+
+def _build_export_help_text(webapp_url: str | None) -> str:
+    """Build export instructions pointing to the bottom Reply WebApp button when enabled."""
+    if webapp_url:
+        step5 = (
+            "5. Открой наш <b>Mini App</b> кнопкой <b>«✨ Посчитать итоги (Mini App)»</b> "
+            "внизу экрана — он прямо на твоём устройстве посчитает итоги за нужный год "
+            "и отправит результат в чат. Или сожми <code>result.json</code> в <b>.zip</b> вручную и пришли сюда."
+        )
+        pointer_block = f"\n\n{_QUICK_LAUNCH_POINTER}"
+    else:
+        step5 = (
+            "5. Сожми <code>result.json</code> в <b>.zip</b> и пришли файл сюда "
+            "(можно отправить и обычный <code>result.json</code> до 20 МБ)."
+        )
+        pointer_block = ""
+
+    return (
+        "📖 <b>Как выгрузить переписки из Telegram Desktop</b>\n\n"
+        "1. Открой <b>Telegram Desktop</b> на компьютере.\n"
+        "2. Зайди в <b>Настройки → Продвинутые → Экспорт данных из Telegram</b> "
+        "(<i>Settings → Advanced → Export Telegram data</i>).\n"
+        "3. Отметь нужные разделы (личные чаты, приватные группы). Медиа можно <b>отключить</b>, "
+        "чтобы файл весил мало и выгрузился за минуту.\n"
+        "4. Внизу в пункте <b>Формат</b> выбери <b>JSON</b> (не HTML!).\n"
+        f"{step5}\n\n"
+        "💡 <i>Если экспорт огромный даже в ZIP: используй локальный CLI "
+        "<code>tg-wrapped analyze result.json</code> на своём ПК.</i>"
+        f"{pointer_block}"
+    )
 
 _PRIVACY_TEXT = (
     "🔒 <b>Приватность и безопасность данных</b>\n\n"
@@ -112,12 +134,7 @@ async def _send_home(target: Message | CallbackQuery, settings: Settings, repo: 
         await target.answer(text, reply_markup=kb)
         reply_kb = webapp_reply_keyboard(webapp_url)
         if reply_kb is not None:
-            await target.answer(
-                "👇 <b>Кнопка быстрого запуска:</b> нажми «✨ Посчитать итоги (Mini App)» внизу — "
-                "после расчёта на устройстве можно отправить итоги прямо в этот чат и получить "
-                "5 PNG-карточек и HTML-отчёт как обычные фото и файл.",
-                reply_markup=reply_kb,
-            )
+            await target.answer(_QUICK_LAUNCH_POINTER, reply_markup=reply_kb)
 
 
 @router.message(Command("start", "help"))
@@ -148,7 +165,10 @@ async def cb_home(
 @router.message(Command("export_help"))
 async def cmd_export_help(message: Message, settings: Settings) -> None:
     webapp_url = settings.webapp_url if settings.webapp_public_https else None
-    await message.answer(_EXPORT_HELP_TEXT, reply_markup=export_help_keyboard(webapp_url))
+    await message.answer(
+        _build_export_help_text(webapp_url),
+        reply_markup=webapp_reply_keyboard(webapp_url),
+    )
 
 
 @router.callback_query(F.data == "act:export_help")
@@ -156,7 +176,10 @@ async def cb_export_help(callback: CallbackQuery, settings: Settings) -> None:
     await callback.answer()
     if callback.message:
         webapp_url = settings.webapp_url if settings.webapp_public_https else None
-        await callback.message.answer(_EXPORT_HELP_TEXT, reply_markup=export_help_keyboard(webapp_url))
+        await callback.message.answer(
+            _build_export_help_text(webapp_url),
+            reply_markup=webapp_reply_keyboard(webapp_url),
+        )
 
 
 @router.message(Command("privacy"))
