@@ -16,7 +16,7 @@ def test_create_dispatcher_registers_all_routers(tmp_path: Path) -> None:
     repo = ReportRepository(tmp_path / "bot.db")
     dp = create_dispatcher(settings, repo)
     router_names = [r.name for r in dp.sub_routers]
-    assert router_names == ["start", "upload", "report", "mtproto"]
+    assert router_names == ["start", "upload", "report", "mtproto", "donate"]
 
 
 async def test_demo_callback_generates_and_saves_report(tmp_path: Path) -> None:
@@ -48,15 +48,117 @@ def test_webapp_reply_and_browser_url_keyboards() -> None:
 
     url = "https://qua1ntman.github.io/tg-year-wrapped/"
     kb = main_menu_keyboard(mtproto_enabled=False, has_report=False, webapp_url=url)
-    assert kb.inline_keyboard[0][0].web_app is not None
-    assert kb.inline_keyboard[0][0].web_app.url == url
-    assert kb.inline_keyboard[1][0].url == url
+    all_buttons = [btn for row in kb.inline_keyboard for btn in row]
+    assert all(btn.web_app is None for btn in all_buttons)
+    assert all(btn.url is None for btn in all_buttons)
+    assert any(btn.callback_data == "act:donate" for btn in all_buttons)
+
+    kb_no_donate = main_menu_keyboard(
+        mtproto_enabled=False,
+        has_report=False,
+        webapp_url=url,
+        donate_enabled=False,
+    )
+    all_no_donate = [btn for row in kb_no_donate.inline_keyboard for btn in row]
+    assert all(btn.callback_data != "act:donate" for btn in all_no_donate)
 
     rkb = webapp_reply_keyboard(url)
     assert rkb is not None
     assert rkb.keyboard[0][0].web_app is not None
     assert rkb.keyboard[0][0].web_app.url == url
     assert webapp_reply_keyboard("http://127.0.0.1:8088") is None
+
+
+def test_donate_keyboard_variants() -> None:
+    from tg_wrapped.bot.keyboards import donate_keyboard
+
+    kb = donate_keyboard(stars_enabled=True, donate_url="https://boosty.to/example")
+    buttons = [btn for row in kb.inline_keyboard for btn in row]
+    cb_data = [btn.callback_data for btn in buttons if btn.callback_data]
+    assert "don:xtr:25" in cb_data
+    assert "don:xtr:50" in cb_data
+    assert "don:xtr:150" in cb_data
+    assert "don:xtr:500" in cb_data
+    assert "act:home" in cb_data
+    assert any(btn.url == "https://boosty.to/example" for btn in buttons)
+
+    kb_http = donate_keyboard(stars_enabled=False, donate_url="http://insecure.example")
+    buttons_http = [btn for row in kb_http.inline_keyboard for btn in row]
+    assert all(btn.url is None for btn in buttons_http)
+    assert [btn.callback_data for btn in buttons_http] == ["act:home"]
+
+
+async def test_donate_stars_invoice_and_payment_flow(tmp_path: Path) -> None:
+    from aiogram.types import LabeledPrice, Message, PreCheckoutQuery, SuccessfulPayment
+
+    from tg_wrapped.bot.handlers.donate import (
+        cb_donate,
+        cb_donate_stars,
+        on_pre_checkout,
+        on_successful_payment,
+    )
+
+    settings = Settings(
+        bot_token="123456:TEST",
+        data_dir=tmp_path,
+        donate_stars_enabled=True,
+        donate_url="https://boosty.to/example",
+    )
+    repo = ReportRepository(tmp_path / "donate.db")
+    await repo.init()
+
+    cb = MagicMock(spec=CallbackQuery)
+    cb.from_user = MagicMock(spec=User)
+    cb.from_user.id = 900
+    cb.answer = AsyncMock()
+    cb.message = MagicMock()
+    cb.message.answer = AsyncMock()
+    cb.message.answer_invoice = AsyncMock()
+
+    await cb_donate(cb, settings, repo)
+    cb.answer.assert_awaited_once()
+    cb.message.answer.assert_awaited_once()
+    sent_markup = cb.message.answer.await_args.kwargs["reply_markup"]
+    sent_btns = [btn for row in sent_markup.inline_keyboard for btn in row]
+    assert any(btn.callback_data == "don:xtr:50" for btn in sent_btns)
+    assert any(btn.url == "https://boosty.to/example" for btn in sent_btns)
+
+    cb.answer.reset_mock()
+    cb.data = "don:xtr:50"
+    await cb_donate_stars(cb, settings)
+    cb.answer.assert_awaited_once()
+    cb.message.answer_invoice.assert_awaited_once()
+    inv_kwargs = cb.message.answer_invoice.await_args.kwargs
+    assert inv_kwargs["currency"] == "XTR"
+    assert inv_kwargs["provider_token"] == ""
+    assert inv_kwargs["payload"] == "donate_xtr:50"
+    assert inv_kwargs["prices"] == [LabeledPrice(label="Поддержка проекта (50 ⭐)", amount=50)]
+
+    pcq_ok = MagicMock(spec=PreCheckoutQuery)
+    pcq_ok.invoice_payload = "donate_xtr:50"
+    pcq_ok.answer = AsyncMock()
+    await on_pre_checkout(pcq_ok)
+    pcq_ok.answer.assert_awaited_once_with(ok=True)
+
+    pcq_bad = MagicMock(spec=PreCheckoutQuery)
+    pcq_bad.invoice_payload = "other:10"
+    pcq_bad.answer = AsyncMock()
+    await on_pre_checkout(pcq_bad)
+    pcq_bad.answer.assert_awaited_once_with(ok=False, error_message="Неизвестный тип платежа.")
+
+    pay_msg = MagicMock(spec=Message)
+    pay_msg.from_user = MagicMock(spec=User)
+    pay_msg.from_user.id = 900
+    pay_msg.successful_payment = MagicMock(spec=SuccessfulPayment)
+    pay_msg.successful_payment.total_amount = 50
+    pay_msg.successful_payment.currency = "XTR"
+    pay_msg.successful_payment.telegram_payment_charge_id = "tg_charge_123"
+    pay_msg.successful_payment.invoice_payload = "donate_xtr:50"
+    pay_msg.answer = AsyncMock()
+
+    await on_successful_payment(pay_msg, repo)
+    pay_msg.answer.assert_awaited_once()
+    assert await repo.get_user_donations_total(900) == 50
 
 
 async def test_handle_web_app_data_saves_and_replies_slide(tmp_path: Path) -> None:

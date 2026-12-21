@@ -16,7 +16,7 @@ import aiohttp
 from aiohttp.test_utils import TestClient, TestServer
 import pytest
 
-from tg_wrapped.bot.keyboards import main_menu_keyboard
+from tg_wrapped.bot.keyboards import export_help_keyboard, main_menu_keyboard, webapp_reply_keyboard
 from tg_wrapped.config import Settings
 from tg_wrapped.storage.repository import ReportRepository
 from tg_wrapped.webapp.auth import WebAppAuthError, validate_init_data
@@ -106,23 +106,32 @@ def test_validate_init_data_cases() -> None:
 
 
 def test_main_menu_keyboard_webapp_https_guard() -> None:
+    https_url = "https://example.trycloudflare.com"
+    http_url = "http://127.0.0.1:8088"
+
+    # Main inline menu no longer renders inline Mini App or browser URL buttons
     kb_https = main_menu_keyboard(
         mtproto_enabled=False,
         has_report=False,
-        webapp_url="https://example.trycloudflare.com",
+        webapp_url=https_url,
     )
-    first_btn = kb_https.inline_keyboard[0][0]
-    assert first_btn.web_app is not None
-    assert first_btn.web_app.url == "https://example.trycloudflare.com"
-
-    kb_http = main_menu_keyboard(
-        mtproto_enabled=False,
-        has_report=False,
-        webapp_url="http://127.0.0.1:8088",
-    )
-    for row in kb_http.inline_keyboard:
+    for row in kb_https.inline_keyboard:
         for btn in row:
             assert btn.web_app is None
+            assert btn.url is None
+
+    # Reply keyboard and export-help keyboard enforce HTTPS
+    rkb_https = webapp_reply_keyboard(https_url)
+    assert rkb_https is not None
+    assert rkb_https.keyboard[0][0].web_app is not None
+    assert rkb_https.keyboard[0][0].web_app.url == https_url
+    assert webapp_reply_keyboard(http_url) is None
+
+    ekb_https = export_help_keyboard(https_url)
+    assert ekb_https is not None
+    assert ekb_https.inline_keyboard[0][0].web_app is not None
+    assert ekb_https.inline_keyboard[0][0].web_app.url == https_url
+    assert export_help_keyboard(http_url) is None
 
 
 async def test_webapp_server_routes_and_upload(tmp_path: Path) -> None:

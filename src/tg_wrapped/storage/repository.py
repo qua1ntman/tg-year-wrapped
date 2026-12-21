@@ -42,6 +42,19 @@ class ReportRepository:
                 )
                 """
             )
+            await db.execute(
+                """
+                CREATE TABLE IF NOT EXISTS donations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL,
+                    amount INTEGER NOT NULL,
+                    currency TEXT NOT NULL,
+                    charge_id TEXT NOT NULL,
+                    payload TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                )
+                """
+            )
             await db.commit()
 
     async def save_multi_year(self, user_id: int, result: MultiYearResult) -> int | None:
@@ -141,3 +154,33 @@ class ReportRepository:
             await db.execute("DELETE FROM user_meta WHERE user_id = ?", (user_id,))
             await db.commit()
             return deleted
+
+    async def record_donation(
+        self,
+        user_id: int,
+        amount: int,
+        currency: str,
+        charge_id: str,
+        payload: str,
+    ) -> None:
+        """Persist a completed donation record for support/audit compliance."""
+        now = datetime.now(timezone.utc).isoformat()
+        async with aiosqlite.connect(self.db_path) as db:
+            await db.execute(
+                """
+                INSERT INTO donations (user_id, amount, currency, charge_id, payload, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (user_id, amount, currency, charge_id, payload, now),
+            )
+            await db.commit()
+
+    async def get_user_donations_total(self, user_id: int, currency: str = "XTR") -> int:
+        """Return total donated amount for a user in the specified currency."""
+        async with aiosqlite.connect(self.db_path) as db:
+            cur = await db.execute(
+                "SELECT COALESCE(SUM(amount), 0) FROM donations WHERE user_id = ? AND currency = ?",
+                (user_id, currency),
+            )
+            row = await cur.fetchone()
+            return int(row[0]) if row and row[0] is not None else 0

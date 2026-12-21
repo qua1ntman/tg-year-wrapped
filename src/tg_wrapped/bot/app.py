@@ -12,7 +12,7 @@ from aiogram.enums import ParseMode
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import BotCommand, MenuButtonWebApp, WebAppInfo
 
-from tg_wrapped.bot.handlers import mtproto_auth, report, start, upload
+from tg_wrapped.bot.handlers import donate, mtproto_auth, report, start, upload
 from tg_wrapped.config import Settings
 from tg_wrapped.storage.repository import ReportRepository
 
@@ -59,6 +59,7 @@ def create_dispatcher(settings: Settings, repo: ReportRepository) -> Dispatcher:
     dp.include_router(upload.router)
     dp.include_router(report.router)
     dp.include_router(mtproto_auth.router)
+    dp.include_router(donate.router)
     return dp
 
 
@@ -68,6 +69,7 @@ async def _set_commands(bot: Bot) -> None:
         BotCommand(command="demo", description="Посмотреть демо-итоги года"),
         BotCommand(command="report", description="Открыть последний отчёт"),
         BotCommand(command="export_help", description="Как выгрузить переписки (JSON/ZIP)"),
+        BotCommand(command="donate", description="Поддержать проект"),
         BotCommand(command="privacy", description="Приватность и хранение данных"),
         BotCommand(command="delete_data", description="Удалить все мои данные"),
         BotCommand(command="logout", description="Выйти из MTProto-сессии"),

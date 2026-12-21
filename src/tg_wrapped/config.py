@@ -38,6 +38,11 @@ class Settings(BaseSettings):
     webapp_enabled: bool = Field(default=True, alias="WEBAPP_ENABLED")
     webapp_max_upload_mb: int = Field(default=30, alias="WEBAPP_MAX_UPLOAD_MB")
 
+    # Донаты и поддержка проекта (Telegram Stars XTR и/или внешняя HTTPS-ссылка)
+    donate_stars_enabled: bool = Field(default=True, alias="DONATE_STARS_ENABLED")
+    donate_url: str | None = Field(default=None, alias="DONATE_URL")
+    donate_support_contact: str | None = Field(default=None, alias="DONATE_SUPPORT_CONTACT")
+
     @field_validator("telegram_api_id", mode="before")
     @classmethod
     def _empty_int_to_none(cls, value: object) -> object:
@@ -45,12 +50,30 @@ class Settings(BaseSettings):
             return None
         return value
 
-    @field_validator("telegram_api_hash", "local_bot_api_url", "webapp_url", "webapp_api_url", mode="before")
+    @field_validator(
+        "telegram_api_hash",
+        "local_bot_api_url",
+        "webapp_url",
+        "webapp_api_url",
+        "donate_url",
+        "donate_support_contact",
+        mode="before",
+    )
     @classmethod
     def _empty_str_to_none(cls, value: object) -> object:
         if isinstance(value, str) and not value.strip():
             return None
         return value
+
+    @property
+    def donate_url_valid(self) -> bool:
+        """Whether an HTTPS external donation URL is configured."""
+        return bool(self.donate_url and self.donate_url.strip().lower().startswith("https://"))
+
+    @property
+    def donate_enabled(self) -> bool:
+        """Whether at least one donation method (Stars or HTTPS link) is enabled."""
+        return self.donate_stars_enabled or self.donate_url_valid
 
     @property
     def mtproto_enabled(self) -> bool:

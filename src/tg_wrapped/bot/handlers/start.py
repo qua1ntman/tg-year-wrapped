@@ -67,8 +67,8 @@ async def _send_home(target: Message | CallbackQuery, settings: Settings, repo: 
     has_report = (await repo.get_report(user_id)) is not None
     webapp_url = settings.webapp_url if settings.webapp_public_https else None
     webapp_note = (
-        "📦 <b>Удобнее всего (Mini App):</b> нажми кнопку «Сжать и загрузить экспорт» — "
-        "браузер сам вырежет только нужный год, сожмёт в <code>.zip</code> и отправит боту.\n"
+        "✨ <b>Удобнее всего (Mini App):</b> нажми кнопку «✨ Посчитать итоги (Mini App)» внизу — "
+        "расчёт пройдёт 100% на твоём устройстве, а карточки и отчёт прилетят прямо в этот чат.\n"
         if webapp_url
         else ""
     )
@@ -82,6 +82,7 @@ async def _send_home(target: Message | CallbackQuery, settings: Settings, repo: 
         mtproto_enabled=settings.mtproto_enabled,
         has_report=has_report,
         webapp_url=webapp_url,
+        donate_enabled=settings.donate_enabled,
     )
     if isinstance(target, CallbackQuery) and target.message:
         await target.message.answer(text, reply_markup=kb)

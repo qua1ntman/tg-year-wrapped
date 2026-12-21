@@ -22,39 +22,47 @@ def main_menu_keyboard(
     mtproto_enabled: bool,
     has_report: bool = False,
     webapp_url: str | None = None,
+    donate_enabled: bool = True,
 ) -> InlineKeyboardMarkup:
     """Start / main menu keyboard."""
-    rows: list[list[InlineKeyboardButton]] = []
-    if _is_https_url(webapp_url):
-        url = str(webapp_url).strip()
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    text="📦 Открыть Mini App (расчёт на устройстве)",
-                    web_app=WebAppInfo(url=url),
-                )
-            ]
-        )
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    text="🌐 Открыть в браузере (скачать PNG/ZIP)",
-                    url=url,
-                )
-            ]
-        )
-    rows.extend(
-        [
-            [InlineKeyboardButton(text="🎭 Посмотреть демо-итоги", callback_data="act:demo")],
-            [InlineKeyboardButton(text="📖 Как выгрузить переписки (JSON/ZIP)", callback_data="act:export_help")],
-        ]
-    )
+    _ = webapp_url  # Kept for signature compatibility; launch uses bottom Reply keyboard.
+    rows: list[list[InlineKeyboardButton]] = [
+        [InlineKeyboardButton(text="🎭 Посмотреть демо-итоги", callback_data="act:demo")],
+        [InlineKeyboardButton(text="📖 Как выгрузить переписки (JSON/ZIP)", callback_data="act:export_help")],
+    ]
     if mtproto_enabled:
         rows.append(
             [InlineKeyboardButton(text="🔐 Синхронизировать через Telegram (MTProto)", callback_data="act:mtproto")]
         )
     if has_report:
         rows.append([InlineKeyboardButton(text="📊 Открыть мои итоги", callback_data="act:open_report")])
+    if donate_enabled:
+        rows.append([InlineKeyboardButton(text="💛 Поддержать проект", callback_data="act:donate")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def donate_keyboard(
+    stars_enabled: bool = True,
+    donate_url: str | None = None,
+) -> InlineKeyboardMarkup:
+    """Inline keyboard with Telegram Stars tiers and optional external donation URL."""
+    rows: list[list[InlineKeyboardButton]] = []
+    if stars_enabled:
+        rows.append(
+            [
+                InlineKeyboardButton(text="⭐ 25 звёзд (кофе)", callback_data="don:xtr:25"),
+                InlineKeyboardButton(text="⭐ 50 звёзд", callback_data="don:xtr:50"),
+            ]
+        )
+        rows.append(
+            [
+                InlineKeyboardButton(text="⭐ 150 звёзд", callback_data="don:xtr:150"),
+                InlineKeyboardButton(text="⭐ 500 звёзд", callback_data="don:xtr:500"),
+            ]
+        )
+    if _is_https_url(donate_url):
+        rows.append([InlineKeyboardButton(text="💳 Поддержать по ссылке", url=str(donate_url).strip())])
+    rows.append([InlineKeyboardButton(text="⬅️ В главное меню", callback_data="act:home")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -125,6 +133,7 @@ def slide_keyboard(
         ],
         [
             InlineKeyboardButton(text="🔍 Детали по чатам", callback_data=f"ch_list:{y}"),
+            InlineKeyboardButton(text="💛 Поддержать", callback_data="act:donate"),
         ],
     ]
 
