@@ -24,6 +24,7 @@ from tg_wrapped.sources.telegram_export import (
     iter_telegram_export,
 )
 from tg_wrapped.storage.repository import ReportRepository
+from tg_wrapped.webapp.compact import CompactReportError, decode_compact_webapp_report
 
 router = Router(name="upload")
 
@@ -263,4 +264,35 @@ async def cb_choose_owner(
         callback.from_user.id,
         settings,
         repo,
+    )
+
+
+@router.message(F.web_app_data)
+async def handle_web_app_data(message: Message, repo: ReportRepository) -> None:
+    """Receive compact precomputed report sent via Telegram.WebApp.sendData() (no backend server needed)."""
+    if message.from_user is None or message.web_app_data is None:
+        return
+    fallback_name = message.from_user.full_name or message.from_user.username
+    try:
+        report = decode_compact_webapp_report(
+            message.web_app_data.data,
+            fallback_owner_name=fallback_name,
+        )
+    except CompactReportError as exc:
+        await message.answer(f"❌ Не удалось принять итоги из Mini App: {exc}")
+        return
+
+    uid = message.from_user.id
+    result = MultiYearResult(
+        reports={report.year: report},
+        available_years={report.year: report.total_messages_all},
+        owner_id=f"user{uid}",
+        owner_name=report.owner_name,
+        source_kind="webapp_send_data",
+    )
+    await repo.save_multi_year(uid, result)
+    years = await repo.list_years(uid)
+    await message.answer(
+        render_slide(report, 0),
+        reply_markup=slide_keyboard(report, 0, years),
     )

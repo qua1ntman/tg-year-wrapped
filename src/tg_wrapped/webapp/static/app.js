@@ -4,6 +4,12 @@
   const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
   const initData = tg && typeof tg.initData === "string" ? tg.initData : "";
   const isMiniApp = Boolean(initData);
+  const isTelegramWebView = Boolean(
+    tg && (initData || (typeof tg.platform === "string" && tg.platform !== "unknown" && tg.platform !== ""))
+  );
+  const canUseSendData = Boolean(
+    isTelegramWebView && !initData && tg && typeof tg.sendData === "function"
+  );
   const tgUserId =
     tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id
       ? `user${tg.initDataUnsafe.user.id}`
@@ -64,12 +70,14 @@
   const monthsChartContainer = document.getElementById("monthsChartContainer");
 
   const downloadAllCardsBtn = document.getElementById("downloadAllCardsBtn");
+  const cardsStatus = document.getElementById("cardsStatus");
   const cardsPreviewList = document.getElementById("cardsPreviewList");
   const chatSearchInput = document.getElementById("chatSearchInput");
   const chatTypeFilter = document.getElementById("chatTypeFilter");
   const chatsTableWrap = document.getElementById("chatsTableWrap");
 
   const downloadJsonBtn = document.getElementById("downloadJsonBtn");
+  const copyJsonBtn = document.getElementById("copyJsonBtn");
   const shrinkZipBtn = document.getElementById("shrinkZipBtn");
   const openBrowserBtn = document.getElementById("openBrowserBtn");
   const openBrowserTopBtn = document.getElementById("openBrowserTopBtn");
@@ -81,8 +89,9 @@
   let currentSlide = 0;
   let botConnected = false;
   let cardsRenderedForYear = null;
+  let readyZip = null; // { blob, filename, year, ratio, origBytes, zipBytesLen }
 
-  if (isMiniApp) {
+  if (isTelegramWebView) {
     modeBadge.textContent = "Mini App • 100% локально";
     openBrowserBtn.classList.remove("hidden");
     if (openBrowserTopBtn) openBrowserTopBtn.classList.remove("hidden");
@@ -141,15 +150,99 @@
     errorBox.textContent = "";
   }
 
-  function triggerDownloadBlob(blob, filename) {
+  function getFilePickerTypes(filename, mimeType) {
+    const lower = String(filename || "").toLowerCase();
+    if (lower.endsWith(".png")) {
+      return [{ description: "PNG image", accept: { "image/png": [".png"] } }];
+    }
+    if (lower.endsWith(".zip")) {
+      return [{ description: "ZIP archive", accept: { "application/zip": [".zip"] } }];
+    }
+    if (lower.endsWith(".json")) {
+      return [{ description: "JSON file", accept: { "application/json": [".json"] } }];
+    }
+    return [{ description: "File", accept: { [mimeType || "application/octet-stream"]: [] } }];
+  }
+
+  function triggerAnchorDownload(blob, filename) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     a.download = filename;
+    a.rel = "noopener";
     document.body.appendChild(a);
     a.click();
     a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+
+  async function saveFileBlob(blob, filename, options) {
+    const opts = options || {};
+    const mime = blob.type || "application/octet-stream";
+
+    // 1. Inside Telegram WebView (or when requested), prefer native Save dialog
+    if (
+      opts.preferPicker !== false &&
+      typeof window !== "undefined" &&
+      typeof window.showSaveFilePicker === "function"
+    ) {
+      if (isTelegramWebView || opts.forcePicker) {
+        try {
+          const handle = await window.showSaveFilePicker({
+            suggestedName: filename,
+            types: getFilePickerTypes(filename, mime),
+          });
+          const writable = await handle.createWritable();
+          await writable.write(blob);
+          await writable.close();
+          return { status: "saved", method: "picker" };
+        } catch (err) {
+          if (err && err.name === "AbortError") {
+            return { status: "cancelled", method: "picker" };
+          }
+          // Fall through to share / anchor if SecurityError (e.g. lost user gesture)
+          if (opts.stopOnPickerFail) {
+            return { status: "gesture_lost", method: "picker" };
+          }
+        }
+      }
+    }
+
+    // 2. Native mobile Share Sheet (works great in iOS/Android Telegram WebView)
+    if (
+      isTelegramWebView &&
+      opts.allowShare !== false &&
+      typeof File !== "undefined" &&
+      typeof navigator !== "undefined" &&
+      typeof navigator.share === "function" &&
+      typeof navigator.canShare === "function"
+    ) {
+      try {
+        const fileObj = new File([blob], filename, { type: mime });
+        if (navigator.canShare({ files: [fileObj] })) {
+          await navigator.share({ files: [fileObj], title: filename });
+          return { status: "saved", method: "share" };
+        }
+      } catch (err) {
+        if (err && err.name === "AbortError") {
+          return { status: "cancelled", method: "share" };
+        }
+      }
+    }
+
+    // 3. Standard browser download link
+    triggerAnchorDownload(blob, filename);
+    if (isTelegramWebView) {
+      return { status: "fallback_webview", method: "anchor" };
+    }
+    return { status: "saved", method: "anchor" };
+  }
+
+  function showWebViewSaveHint(targetEl, extraText) {
+    if (!targetEl) return;
+    targetEl.textContent =
+      extraText ||
+      "Если Telegram не показал загрузку файла — нажми «📋 Копировать», сохрани картинку правой кнопкой мыши или нажми «🌐 Открыть в браузере».";
   }
 
   async function fetchJson(url, options) {
@@ -213,6 +306,8 @@
     analysisResult = null;
     activeYear = null;
     cardsRenderedForYear = null;
+    readyZip = null;
+    if (shrinkZipBtn) shrinkZipBtn.textContent = "📦 Сжать выбранный год в .zip";
     if (!file) {
       selectedFile = null;
       analyzeBtn.disabled = true;
@@ -448,21 +543,73 @@
     if (!r || !window.TGCanvasCards) return;
 
     cardsPreviewList.innerHTML = "";
+    if (cardsStatus) cardsStatus.textContent = "";
+
     for (let i = 0; i < window.TGCanvasCards.CARD_NAMES.length; i++) {
+      const cardFilename = `${r.year}_${window.TGCanvasCards.CARD_NAMES[i]}`;
       const wrap = document.createElement("div");
       wrap.className = "card-preview";
       const canvas = window.TGCanvasCards.renderCardToCanvas(r, i);
-      wrap.appendChild(canvas);
 
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "btn btn-secondary";
-      btn.textContent = `💾 Скачать карточку ${i + 1}/5`;
-      btn.addEventListener("click", async () => {
-        const blob = await window.TGCanvasCards.renderCardToBlob(r, i);
-        triggerDownloadBlob(blob, `${r.year}_${window.TGCanvasCards.CARD_NAMES[i]}`);
+      // Use real <img> so right-click "Save image" / mobile long-press works even inside Telegram WebView
+      let previewEl = canvas;
+      if (typeof canvas.toDataURL === "function") {
+        const img = document.createElement("img");
+        img.src = canvas.toDataURL("image/png");
+        img.alt = `Карточка ${i + 1}/5`;
+        previewEl = img;
+      }
+      wrap.appendChild(previewEl);
+
+      const btnRow = document.createElement("div");
+      btnRow.className = "card-btn-row";
+
+      const dlBtn = document.createElement("button");
+      dlBtn.type = "button";
+      dlBtn.className = "btn btn-secondary";
+      dlBtn.textContent = `💾 Скачать ${i + 1}/5`;
+      dlBtn.addEventListener("click", async () => {
+        try {
+          const blob = await window.TGCanvasCards.renderCardToBlob(r, i);
+          const res = await saveFileBlob(blob, cardFilename);
+          if (res.status === "saved") {
+            if (cardsStatus) cardsStatus.textContent = `✅ Карточка ${i + 1}/5 сохранена: ${cardFilename}`;
+          } else if (res.status === "fallback_webview") {
+            showWebViewSaveHint(
+              cardsStatus,
+              `Отправлено на скачивание (${cardFilename}). Если Telegram заблокировал сохранение — нажми «📋 Копировать» (потом Ctrl+V в чат), ПКМ → «Сохранить картинку» или «🌐 Открыть в браузере».`
+            );
+          }
+        } catch (err) {
+          if (cardsStatus) cardsStatus.textContent = err && err.message ? err.message : "Ошибка сохранения карточки.";
+        }
       });
-      wrap.appendChild(btn);
+
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "btn btn-secondary";
+      copyBtn.textContent = "📋 Копировать";
+      copyBtn.addEventListener("click", async () => {
+        try {
+          if (
+            typeof navigator === "undefined" ||
+            !navigator.clipboard ||
+            typeof navigator.clipboard.write !== "function" ||
+            typeof ClipboardItem === "undefined"
+          ) {
+            throw new Error("Буфер обмена для изображений недоступен в этом WebView — нажми ПКМ по картинке → «Копировать/Сохранить».");
+          }
+          const blob = await window.TGCanvasCards.renderCardToBlob(r, i);
+          await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+          if (cardsStatus) cardsStatus.textContent = `✅ Карточка ${i + 1}/5 скопирована! Вставь её (Ctrl+V) в любой чат Telegram.`;
+        } catch (err) {
+          if (cardsStatus) cardsStatus.textContent = err && err.message ? err.message : "Не удалось скопировать картинку.";
+        }
+      });
+
+      btnRow.appendChild(dlBtn);
+      btnRow.appendChild(copyBtn);
+      wrap.appendChild(btnRow);
       cardsPreviewList.appendChild(wrap);
     }
     cardsRenderedForYear = activeYear;
@@ -488,6 +635,10 @@
     }
 
     if (botConnected && isMiniApp) {
+      sendReportBtn.textContent = "🚀 Отправить итоги в чат с ботом (~20 КБ)";
+      sendReportBtn.classList.remove("hidden");
+    } else if (canUseSendData) {
+      sendReportBtn.textContent = "🚀 Отправить итоги в чат бота (получить 5 PNG + HTML)";
       sendReportBtn.classList.remove("hidden");
     }
   }
@@ -517,6 +668,8 @@
   activeYearSelect.addEventListener("change", () => {
     activeYear = Number(activeYearSelect.value);
     cardsRenderedForYear = null;
+    readyZip = null;
+    if (shrinkZipBtn) shrinkZipBtn.textContent = "📦 Сжать выбранный год в .zip";
     currentSlide = 0;
     renderActiveReport();
   });
@@ -617,23 +770,116 @@
     if (!analysisResult || !activeYear || !window.TGCanvasCards) return;
     const r = analysisResult.reports[String(activeYear)];
     downloadAllCardsBtn.disabled = true;
-    for (let i = 0; i < window.TGCanvasCards.CARD_NAMES.length; i++) {
-      const blob = await window.TGCanvasCards.renderCardToBlob(r, i);
-      triggerDownloadBlob(blob, `${r.year}_${window.TGCanvasCards.CARD_NAMES[i]}`);
-      await new Promise((res) => setTimeout(res, 220));
+    try {
+      const blobs = [];
+      const files = [];
+      for (let i = 0; i < window.TGCanvasCards.CARD_NAMES.length; i++) {
+        const fname = `${r.year}_${window.TGCanvasCards.CARD_NAMES[i]}`;
+        const blob = await window.TGCanvasCards.renderCardToBlob(r, i);
+        blobs.push({ blob, fname });
+        if (typeof File !== "undefined") {
+          files.push(new File([blob], fname, { type: "image/png" }));
+        }
+      }
+
+      // 1. Mobile WebView / modern browsers: share all 5 cards at once
+      if (
+        isTelegramWebView &&
+        files.length === 5 &&
+        typeof navigator !== "undefined" &&
+        typeof navigator.share === "function" &&
+        typeof navigator.canShare === "function" &&
+        navigator.canShare({ files })
+      ) {
+        try {
+          await navigator.share({ files, title: `Telegram Wrapped ${r.year}` });
+          if (cardsStatus) cardsStatus.textContent = "✅ Все 5 карточек переданы в меню сохранения.";
+          return;
+        } catch (err) {
+          if (err && err.name === "AbortError") return;
+        }
+      }
+
+      // 2. Desktop Telegram WebView cannot reliably save 5 blob links automatically
+      if (isTelegramWebView) {
+        if (canUseSendData) {
+          if (cardsStatus) {
+            cardsStatus.textContent =
+              "Внутри WebView Telegram блокирует пакетное скачивание. Нажми «🚀 Отправить итоги в чат бота» наверху — бот пришлёт все 5 PNG прямо в чат! Либо сохраняй карточки по одной / через «🌐 Открыть в браузере».";
+          }
+        } else {
+          showWebViewSaveHint(
+            cardsStatus,
+            "Внутри WebView Telegram блокирует пакетное скачивание. Сохраняй карточки по одной кнопкой ниже, нажимай «📋 Копировать» (Ctrl+V в чат) или открой страницу в браузере кнопкой «🌐 Открыть в браузере»."
+          );
+        }
+        return;
+      }
+
+      // 3. Regular browser: trigger all 5 downloads sequentially
+      for (const item of blobs) {
+        triggerAnchorDownload(item.blob, item.fname);
+        await new Promise((res) => setTimeout(res, 250));
+      }
+      if (cardsStatus) cardsStatus.textContent = "✅ Все 5 карточек отправлены в «Загрузки».";
+    } catch (err) {
+      if (cardsStatus) cardsStatus.textContent = err && err.message ? err.message : "Ошибка сохранения карточек.";
+    } finally {
+      downloadAllCardsBtn.disabled = false;
     }
-    downloadAllCardsBtn.disabled = false;
   });
 
-  downloadJsonBtn.addEventListener("click", () => {
+  downloadJsonBtn.addEventListener("click", async () => {
     if (!analysisResult || !activeYear) return;
     const r = analysisResult.reports[String(activeYear)];
+    const fname = `wrapped_${r.year}.json`;
     const blob = new Blob([JSON.stringify(r, null, 2)], { type: "application/json;charset=utf-8" });
-    triggerDownloadBlob(blob, `wrapped_${r.year}.json`);
+    const res = await saveFileBlob(blob, fname);
+    if (res.status === "saved") {
+      zipStatus.textContent = `✅ Файл ${fname} сохранён.`;
+    } else if (res.status === "fallback_webview") {
+      showWebViewSaveHint(
+        zipStatus,
+        `Попытка сохранить ${fname}. Если Telegram заблокировал скачивание — нажми «📋 Скопировать JSON-отчёт» или «🌐 Открыть в браузере».`
+      );
+    }
   });
+
+  if (copyJsonBtn) {
+    copyJsonBtn.addEventListener("click", async () => {
+      if (!analysisResult || !activeYear) return;
+      const r = analysisResult.reports[String(activeYear)];
+      const text = JSON.stringify(r, null, 2);
+      try {
+        if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+          zipStatus.textContent = "✅ JSON-отчёт скопирован в буфер обмена!";
+        } else {
+          throw new Error("Буфер обмена недоступен в этом WebView.");
+        }
+      } catch (err) {
+        zipStatus.textContent = err && err.message ? err.message : "Не удалось скопировать JSON.";
+      }
+    });
+  }
 
   shrinkZipBtn.addEventListener("click", async () => {
     if (!selectedFile || !activeYear) return;
+
+    // If ZIP is already packed for this year (e.g. after async gesture expiration), save immediately
+    if (readyZip && readyZip.year === activeYear) {
+      const res = await saveFileBlob(readyZip.blob, readyZip.filename);
+      if (res.status === "saved") {
+        zipStatus.textContent = `✅ Архив ${readyZip.filename} сохранён (${fmtBytes(readyZip.origBytes)} → ${fmtBytes(readyZip.zipBytesLen)}).`;
+      } else if (res.status === "fallback_webview") {
+        showWebViewSaveHint(
+          zipStatus,
+          `Попытка сохранить ${readyZip.filename}. Если Telegram блокирует скачивание .zip — нажми «🌐 Открыть в браузере», там скачивается в 1 клик.`
+        );
+      }
+      return;
+    }
+
     shrinkZipBtn.disabled = true;
     zipStatus.textContent = `Упаковываю ${activeYear} год в .zip...`;
     try {
@@ -643,8 +889,26 @@
         slimMode: true,
       });
       const blob = new Blob([res.zipBytes], { type: "application/zip" });
-      triggerDownloadBlob(blob, res.zipFilename);
-      zipStatus.textContent = `Готово: ${fmtBytes(res.stats.originalBytes)} → ${fmtBytes(res.stats.zipBytesLen)} (в ${res.stats.compressionRatio}× меньше).`;
+      readyZip = {
+        blob,
+        filename: res.zipFilename,
+        year: activeYear,
+        ratio: res.stats.compressionRatio,
+        origBytes: res.stats.originalBytes,
+        zipBytesLen: res.stats.zipBytesLen,
+      };
+      shrinkZipBtn.textContent = `💾 Сохранить готовый ${res.zipFilename}`;
+      const saveRes = await saveFileBlob(blob, res.zipFilename, { stopOnPickerFail: true });
+      if (saveRes.status === "saved") {
+        zipStatus.textContent = `✅ Готово: ${fmtBytes(res.stats.originalBytes)} → ${fmtBytes(res.stats.zipBytesLen)} (в ${res.stats.compressionRatio}× меньше).`;
+      } else if (saveRes.status === "gesture_lost") {
+        zipStatus.textContent = `✅ Архив ${res.zipFilename} готов (${fmtBytes(res.stats.zipBytesLen)}). Нажми «💾 Сохранить готовый ${res.zipFilename}» ещё раз, чтобы открыть диалог сохранения.`;
+      } else if (saveRes.status === "fallback_webview") {
+        showWebViewSaveHint(
+          zipStatus,
+          `Архив ${res.zipFilename} готов (${fmtBytes(res.stats.originalBytes)} → ${fmtBytes(res.stats.zipBytesLen)}). Если Telegram блокирует скачивание — нажми «🌐 Открыть в браузере».`
+        );
+      }
     } catch (err) {
       zipStatus.textContent = err && err.message ? err.message : "Ошибка упаковки в ZIP.";
     } finally {
@@ -653,9 +917,26 @@
   });
 
   sendReportBtn.addEventListener("click", async () => {
-    if (!analysisResult || !activeYear || !isMiniApp) return;
+    if (!analysisResult || !activeYear) return;
     hideError();
     successBox.classList.add("hidden");
+
+    // Mode 1: Direct zero-server send via Telegram.WebApp.sendData() (from Reply keyboard button)
+    if (canUseSendData) {
+      try {
+        const rep = analysisResult.reports[String(activeYear)];
+        const compact = window.TGAnalyticsEngine.encodeCompactReport(rep, 3900);
+        tg.sendData(compact);
+        successBox.textContent = "✅ Итоги переданы боту!";
+        successBox.classList.remove("hidden");
+      } catch (err) {
+        showError(err && err.message ? err.message : "Не удалось передать итоги боту.");
+      }
+      return;
+    }
+
+    // Mode 2: Hybrid API backend (POST /api/report)
+    if (!isMiniApp) return;
     sendReportBtn.disabled = true;
     const prev = sendReportBtn.textContent;
     sendReportBtn.textContent = "⏳ Отправляю готовые итоги (~20 КБ)...";

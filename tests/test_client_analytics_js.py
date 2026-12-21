@@ -227,3 +227,49 @@ def test_js_analytics_engine_matches_python_report_and_renderers(tmp_path: Path)
     assert "<!DOCTYPE html>" in html_out
     cards = render_all_cards(js_r26)
     assert len(cards) == 5
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is required for compact encoder test")
+def test_compact_send_data_roundtrip_js_to_python(tmp_path: Path) -> None:
+    from tg_wrapped.sources.demo import iter_demo_chats
+    from tg_wrapped.webapp.compact import decode_compact_webapp_report
+
+    demo_rep = analyze_stream(
+        iter_demo_chats(year=2026, seed=9),
+        target_year=2026,
+        owner_name="Алексей",
+    ).reports[2026]
+
+    rep_path = tmp_path / "demo_report.json"
+    rep_path.write_text(demo_rep.model_dump_json(), encoding="utf-8")
+
+    script = f"""
+const fs = require("fs");
+const engine = require({json.dumps(str(_ENGINE_JS))});
+const report = JSON.parse(fs.readFileSync({json.dumps(str(rep_path))}, "utf8"));
+const encoded = engine.encodeCompactReport(report, 3900);
+console.log(encoded);
+"""
+    completed = subprocess.run(
+        ["node", "-e", script],
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    compact_str = completed.stdout.strip()
+    assert len(compact_str.encode("utf-8")) <= 3950
+
+    decoded = decode_compact_webapp_report(compact_str, fallback_owner_name="Фолбэк")
+    assert decoded.year == 2026
+    assert decoded.source_kind == "webapp_send_data"
+    assert decoded.my_messages == demo_rep.my_messages
+    assert decoded.total_messages_all == demo_rep.total_messages_all
+    assert decoded.hourly_counts == demo_rep.hourly_counts
+    assert decoded.monthly_counts == demo_rep.monthly_counts
+    assert decoded.archetype.id == demo_rep.archetype.id
+    assert decoded.top_chat_by_me is not None
+    assert decoded.top_chat_by_me.title == demo_rep.top_chat_by_me.title
+    assert len(render_all_cards(decoded)) == 5
+    assert "<!DOCTYPE html>" in render_html_report(decoded)
+    assert "2026" in render_slide(decoded, 0)

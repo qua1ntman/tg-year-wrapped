@@ -1512,6 +1512,119 @@
     return analyzeTelegramExportStream(source, opts, onProgress);
   }
 
+  /**
+   * Encode YearWrappedReport into compact JSON (<= maxBytes UTF-8, default 3900)
+   * suitable for Telegram.WebApp.sendData() (hard platform limit is 4096 UTF-8 bytes).
+   */
+  function encodeCompactReport(report, maxBytes) {
+    const limit = Number(maxBytes || 3900);
+    const enc = new TextEncoder();
+    const byteLen = (s) => enc.encode(s).byteLength;
+
+    const laughRev = {
+      "«ахах / хаха»": "ahaha",
+      "«лол / кек / ору»": "lol",
+      "Скобочки ))))": "brackets",
+      "Эмодзи 😂🤣": "emoji",
+    };
+    const typeCode = (t) => (t === "group" ? "g" : t === "saved" ? "s" : "p");
+    const clip = (s, n) => (s ? String(s).slice(0, n) : "");
+
+    const buildPayload = (chatLim, titleLim, wordLim, phraseLim, emoLim, domLim, includeExtras) => {
+      const obj = {
+        v: 1,
+        y: report.year,
+        n: clip(report.owner_name, 28) || undefined,
+        ta: report.total_messages_all || 0,
+        mm: report.my_messages || 0,
+        im: report.incoming_messages || 0,
+        ac: report.active_chats_total || 0,
+        pc: report.personal_chats_count || 0,
+        gc: report.group_chats_count || 0,
+        sc: report.saved_messages_count || 0,
+        cs: report.channel_messages_skipped || 0,
+        bs: report.bot_messages_skipped || 0,
+        tw: report.total_words || 0,
+        tc: report.total_chars || 0,
+        ad: report.active_days || 0,
+        ms: report.max_streak_days || 0,
+        ld: report.longest_detox_days || 0,
+        dr: report.longest_detox_range || undefined,
+        uw: report.unique_words_count || 0,
+        lx: report.lexical_diversity_per_1k || 0,
+        lw: clip(report.longest_meaningful_word, 35) || undefined,
+        ls: laughRev[report.favorite_laugh_style] || undefined,
+        h: (report.hourly_counts || []).slice(0, 24),
+        wd: (report.weekday_counts || []).slice(0, 7),
+        mo: (report.monthly_counts || []).slice(0, 12),
+        rd: report.record_day_date || undefined,
+        rc: report.record_day_count || 0,
+        rt: clip(report.record_day_top_chat, titleLim) || undefined,
+        vc: report.voice_count || 0,
+        vn: report.video_note_count || 0,
+        vs: report.voice_total_seconds || 0,
+        mv: report.max_voice_seconds || 0,
+        cc: report.calls_count || 0,
+        ct: report.calls_total_seconds || 0,
+        st: report.stickers_count || 0,
+        lmc: report.longest_message_chars || 0,
+        lmw: report.longest_message_words || 0,
+        lmt: includeExtras ? clip(report.longest_message_chat, titleLim) || undefined : undefined,
+        qm: report.question_messages_count || 0,
+        xm: report.exclamation_messages_count || 0,
+        rp: report.replies_count || 0,
+        ed: report.edited_count || 0,
+        mr: report.my_median_reply_sec !== null && report.my_median_reply_sec !== undefined ? report.my_median_reply_sec : undefined,
+        ab: report.avg_burst_length || 1,
+        mb: report.max_burst_length || 1,
+        fw: report.forwarded_count || 0,
+        ln: report.links_count || 0,
+        mc: report.media_counts || {},
+        w: (report.top_words || []).slice(0, wordLim).map((x) => [clip(x.word, 24), x.count]),
+        ph: (report.top_phrases || []).slice(0, phraseLim).map((x) => [clip(x.phrase, 32), x.count]),
+        em: (report.top_emojis || []).slice(0, emoLim).map((x) => [x.emoji, x.count]),
+        rx: includeExtras ? (report.top_reactions || []).slice(0, emoLim).map((x) => [x.emoji, x.count]) : [],
+        se: includeExtras ? (report.top_sticker_emojis || []).slice(0, Math.min(3, emoLim)).map((x) => [x.emoji, x.count]) : [],
+        dm: (report.top_domains || []).slice(0, domLim).map((x) => [clip(x.domain, 30), x.count]),
+        ch: (report.top_chats_all || []).slice(0, chatLim).map((c) => {
+          const row = [
+            clip(c.title, titleLim),
+            typeCode(c.chat_type),
+            c.my_messages || 0,
+            c.other_messages || 0,
+            c.total_messages || 0,
+            includeExtras ? (clip(c.top_word, 20) || "") : "",
+            c.peak_month || 0,
+            c.night_messages || 0,
+            c.initiated_by_me || 0,
+            c.initiated_by_other || 0,
+          ];
+          if (includeExtras) {
+            row.push(c.my_median_reply_sec !== null && c.my_median_reply_sec !== undefined ? c.my_median_reply_sec : null);
+            row.push(c.other_median_reply_sec !== null && c.other_median_reply_sec !== undefined ? c.other_median_reply_sec : null);
+          }
+          return row;
+        }),
+      };
+      return JSON.stringify(obj);
+    };
+
+    const tiers = [
+      [10, 26, 10, 5, 5, 5, true],
+      [8, 22, 10, 4, 4, 5, true],
+      [6, 18, 8, 3, 3, 4, true],
+      [5, 16, 6, 2, 3, 3, false],
+      [3, 14, 5, 0, 2, 2, false],
+      [2, 12, 3, 0, 0, 1, false],
+      [1, 10, 1, 0, 0, 0, false],
+    ];
+    for (const args of tiers) {
+      const json = buildPayload(...args);
+      if (byteLen(json) <= limit) return json;
+    }
+    return buildPayload(1, 10, 1, 0, 0, 0, false);
+  }
+
   return {
     stemRussian,
     stemEnglish,
@@ -1525,6 +1638,7 @@
     determineChronotype,
     determineArchetype,
     computeBadges,
+    encodeCompactReport,
     YearAggregator,
     analyzeTelegramExportStream,
     analyzeExportFile,

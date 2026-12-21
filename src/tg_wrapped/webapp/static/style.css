@@ -259,12 +259,24 @@ select, input[type="search"] {
   padding: 10px;
 }
 
-.card-preview canvas {
+.card-preview canvas,
+.card-preview img {
   width: 100%;
   height: auto;
   border-radius: 10px;
   display: block;
   margin-bottom: 8px;
+}
+
+.card-btn-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.card-btn-row .btn {
+  padding: 10px 8px;
+  font-size: 13px;
 }
 
 .controls {

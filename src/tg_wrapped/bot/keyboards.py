@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
+from aiogram.types import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    KeyboardButton,
+    ReplyKeyboardMarkup,
+    WebAppInfo,
+)
 
 from tg_wrapped.models import YearWrappedReport
 from tg_wrapped.rendering.text_slides import TOTAL_SLIDES
@@ -20,11 +26,20 @@ def main_menu_keyboard(
     """Start / main menu keyboard."""
     rows: list[list[InlineKeyboardButton]] = []
     if _is_https_url(webapp_url):
+        url = str(webapp_url).strip()
         rows.append(
             [
                 InlineKeyboardButton(
-                    text="📦 Сжать и загрузить экспорт (Mini App)",
-                    web_app=WebAppInfo(url=str(webapp_url).strip()),
+                    text="📦 Открыть Mini App (расчёт на устройстве)",
+                    web_app=WebAppInfo(url=url),
+                )
+            ]
+        )
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text="🌐 Открыть в браузере (скачать PNG/ZIP)",
+                    url=url,
                 )
             ]
         )
@@ -41,6 +56,23 @@ def main_menu_keyboard(
     if has_report:
         rows.append([InlineKeyboardButton(text="📊 Открыть мои итоги", callback_data="act:open_report")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def webapp_reply_keyboard(webapp_url: str | None) -> ReplyKeyboardMarkup | None:
+    """Reply keyboard WebApp button (required by Telegram to allow WebApp.sendData())."""
+    if not _is_https_url(webapp_url):
+        return None
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [
+                KeyboardButton(
+                    text="✨ Посчитать итоги (Mini App)",
+                    web_app=WebAppInfo(url=str(webapp_url).strip()),
+                )
+            ]
+        ],
+        resize_keyboard=True,
+    )
 
 
 def export_help_keyboard(webapp_url: str | None = None) -> InlineKeyboardMarkup | None:

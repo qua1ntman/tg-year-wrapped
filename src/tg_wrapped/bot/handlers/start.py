@@ -14,6 +14,7 @@ from tg_wrapped.bot.keyboards import (
     export_help_keyboard,
     main_menu_keyboard,
     slide_keyboard,
+    webapp_reply_keyboard,
 )
 from tg_wrapped.config import Settings
 from tg_wrapped.rendering.text_slides import render_slide
@@ -86,6 +87,14 @@ async def _send_home(target: Message | CallbackQuery, settings: Settings, repo: 
         await target.message.answer(text, reply_markup=kb)
     elif isinstance(target, Message):
         await target.answer(text, reply_markup=kb)
+        reply_kb = webapp_reply_keyboard(webapp_url)
+        if reply_kb is not None:
+            await target.answer(
+                "👇 <b>Кнопка быстрого запуска:</b> нажми «✨ Посчитать итоги (Mini App)» внизу — "
+                "после расчёта на устройстве можно отправить итоги прямо в этот чат и получить "
+                "5 PNG-карточек и HTML-отчёт как обычные фото и файл.",
+                reply_markup=reply_kb,
+            )
 
 
 @router.message(Command("start", "help"))
