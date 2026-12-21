@@ -36,6 +36,8 @@ _START_TEXT = (
     "<code>.zip</code> с экспортом из Telegram Desktop.\n"
     "2️⃣ <b>Хочешь просто посмотреть?</b> Нажми кнопку ниже или команду /demo.\n"
     "{mtproto_note}"
+    "\n📋 <b>Доступные команды:</b>\n"
+    "{commands_block}"
 )
 
 _EXPORT_HELP_TEXT = (
@@ -77,7 +79,27 @@ async def _send_home(target: Message | CallbackQuery, settings: Settings, repo: 
         if settings.mtproto_enabled
         else ""
     )
-    text = _START_TEXT.format(webapp_note=webapp_note, mtproto_note=mtproto_note)
+    commands_lines = [
+        "/start — главное меню",
+        "/demo — демо-итоги года",
+        "/report — открыть последний отчёт",
+        "/export_help — как выгрузить переписки (JSON/ZIP)",
+    ]
+    if settings.donate_enabled:
+        commands_lines.append("/donate — поддержать проект")
+    commands_lines.extend(
+        [
+            "/privacy — приватность и хранение данных",
+            "/delete_data — удалить все сохранённые данные",
+        ]
+    )
+    if settings.mtproto_enabled:
+        commands_lines.append("/logout — выйти из MTProto-сессии")
+    text = _START_TEXT.format(
+        webapp_note=webapp_note,
+        mtproto_note=mtproto_note,
+        commands_block="\n".join(commands_lines),
+    )
     kb = main_menu_keyboard(
         mtproto_enabled=settings.mtproto_enabled,
         has_report=has_report,

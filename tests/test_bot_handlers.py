@@ -161,6 +161,76 @@ async def test_donate_stars_invoice_and_payment_flow(tmp_path: Path) -> None:
     assert await repo.get_user_donations_total(900) == 50
 
 
+async def test_configure_bot_menu_and_description_resets_menu_and_sets_commands(tmp_path: Path) -> None:
+    from aiogram.types import MenuButtonCommands
+
+    from tg_wrapped.bot.app import configure_bot_menu_and_description
+
+    settings = Settings(
+        bot_token="123456:TEST",
+        data_dir=tmp_path,
+        webapp_url="https://qua1ntman.github.io/tg-year-wrapped/",
+    )
+    bot = MagicMock()
+    bot.set_my_commands = AsyncMock()
+    bot.set_chat_menu_button = AsyncMock()
+    bot.set_my_description = AsyncMock()
+
+    await configure_bot_menu_and_description(bot, settings)
+
+    bot.set_chat_menu_button.assert_awaited_once_with(menu_button=MenuButtonCommands())
+    bot.set_my_commands.assert_awaited_once()
+    cmds = [c.command for c in bot.set_my_commands.await_args.args[0]]
+    for expected in ("start", "demo", "report", "export_help", "donate", "privacy", "delete_data"):
+        assert expected in cmds
+    assert "logout" not in cmds
+
+    bot.set_my_description.assert_awaited_once()
+    desc = bot.set_my_description.await_args.kwargs["description"]
+    assert "Доступные команды:" in desc
+    assert "/start" in desc
+    assert "/demo" in desc
+    assert "/donate" in desc
+    assert len(desc) <= 512
+
+
+async def test_cmd_start_shows_commands_list(tmp_path: Path) -> None:
+    from aiogram.types import Message
+
+    from tg_wrapped.bot.handlers.start import cmd_start
+
+    settings = Settings(
+        bot_token="123456:TEST",
+        data_dir=tmp_path,
+        webapp_url="https://qua1ntman.github.io/tg-year-wrapped/",
+    )
+    repo = ReportRepository(tmp_path / "start.db")
+    await repo.init()
+
+    state = MagicMock()
+    state.clear = AsyncMock()
+    msg = MagicMock(spec=Message)
+    msg.from_user = MagicMock(spec=User)
+    msg.from_user.id = 101
+    msg.answer = AsyncMock()
+
+    await cmd_start(msg, state, settings, repo)
+
+    state.clear.assert_awaited_once()
+    first_text = msg.answer.await_args_list[0].args[0]
+    for needle in (
+        "Доступные команды:",
+        "/start",
+        "/demo",
+        "/report",
+        "/export_help",
+        "/donate",
+        "/privacy",
+        "/delete_data",
+    ):
+        assert needle in first_text
+
+
 async def test_handle_web_app_data_saves_and_replies_slide(tmp_path: Path) -> None:
     import json
     from aiogram.types import Message, WebAppData
