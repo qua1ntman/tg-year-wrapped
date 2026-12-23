@@ -100,23 +100,7 @@ def slide_keyboard(
             InlineKeyboardButton(text="Вперёд ➡️", callback_data=f"sl:{y}:{next_idx}"),
         ],
         [
-            InlineKeyboardButton(text="📊 Цифры", callback_data=f"sl:{y}:0"),
-            InlineKeyboardButton(text="👥 Чаты", callback_data=f"sl:{y}:1"),
-            InlineKeyboardButton(text="🗣 Слова", callback_data=f"sl:{y}:2"),
-            InlineKeyboardButton(text="⏰ Ритм", callback_data=f"sl:{y}:3"),
-        ],
-        [
-            InlineKeyboardButton(text="🎙 Стиль", callback_data=f"sl:{y}:4"),
-            InlineKeyboardButton(text="⚡ Темп", callback_data=f"sl:{y}:5"),
-            InlineKeyboardButton(text="🏅 Ачивки", callback_data=f"sl:{y}:6"),
-            InlineKeyboardButton(text="🎁 Экспорт", callback_data=f"sl:{y}:7"),
-        ],
-        [
             InlineKeyboardButton(text="🖼 Карточки (5 PNG)", callback_data=f"act:cards:{y}"),
-            InlineKeyboardButton(text="🌐 HTML-отчёт", callback_data=f"act:html:{y}"),
-        ],
-        [
-            InlineKeyboardButton(text="🔍 Детали по чатам", callback_data=f"ch_list:{y}"),
             InlineKeyboardButton(text="💛 Поддержать", callback_data="act:donate"),
         ],
     ]
@@ -127,32 +111,6 @@ def slide_keyboard(
     bottom_row.append(InlineKeyboardButton(text="🗑 Удалить данные", callback_data="act:del_ask"))
     rows.append(bottom_row)
     return InlineKeyboardMarkup(inline_keyboard=rows)
-
-
-def chat_picker_keyboard(report: YearWrappedReport) -> InlineKeyboardMarkup:
-    """List top chats so the user can inspect per-chat mini-wrapped details."""
-    rows: list[list[InlineKeyboardButton]] = []
-    for idx, chat in enumerate(report.top_chats_all[:10]):
-        title = chat.title[:28] + ("…" if len(chat.title) > 28 else "")
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    text=f"{idx + 1}. {title} ({chat.my_messages})",
-                    callback_data=f"ch:{report.year}:{idx}",
-                )
-            ]
-        )
-    rows.append([InlineKeyboardButton(text="⬅️ Вернуться к слайдам", callback_data=f"sl:{report.year}:1")])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
-
-def chat_detail_keyboard(year: int) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text="🔍 Другой чат", callback_data=f"ch_list:{year}")],
-            [InlineKeyboardButton(text="⬅️ Вернуться к слайдам", callback_data=f"sl:{year}:1")],
-        ]
-    )
 
 
 def year_picker_keyboard(years: list[int], active_year: int) -> InlineKeyboardMarkup:

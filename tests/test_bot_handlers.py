@@ -319,3 +319,53 @@ async def test_handle_web_app_data_saves_and_replies_slide(tmp_path: Path) -> No
     assert saved.my_messages == 65
     assert saved.top_chat_by_me is not None
     assert saved.top_chat_by_me.title == "Маша"
+
+
+def test_slide_keyboard_minimal_buttons_and_removed_report_handlers() -> None:
+    from tg_wrapped.analytics.engine import analyze_stream
+    from tg_wrapped.bot.handlers import report as report_handlers
+    from tg_wrapped.bot.keyboards import slide_keyboard
+    from tg_wrapped.sources.demo import iter_demo_chats
+
+    report = analyze_stream(iter_demo_chats(year=2026, seed=1), target_year=2026).reports[2026]
+
+    kb_single = slide_keyboard(report, 0, [2026])
+    btns_single = [btn for row in kb_single.inline_keyboard for btn in row]
+    texts_single = [btn.text for btn in btns_single]
+    assert texts_single == [
+        "⬅️ Назад",
+        "📄 1/8",
+        "Вперёд ➡️",
+        "🖼 Карточки (5 PNG)",
+        "💛 Поддержать",
+        "🗑 Удалить данные",
+    ]
+
+    kb_multi = slide_keyboard(report, 0, [2026, 2025])
+    btns_multi = [btn for row in kb_multi.inline_keyboard for btn in row]
+    texts_multi = [btn.text for btn in btns_multi]
+    assert "📅 Год: 2026" in texts_multi
+
+    removed_labels = (
+        "Цифры",
+        "Чаты",
+        "Слова",
+        "Ритм",
+        "Стиль",
+        "Темп",
+        "Ачивки",
+        "Экспорт",
+        "Детали по чатам",
+        "HTML-отчёт",
+    )
+    for label in removed_labels:
+        assert all(label not in t for t in texts_multi)
+
+    removed_prefixes = ("act:html:", "ch_list:", "ch:")
+    for btn in btns_multi:
+        cb = btn.callback_data or ""
+        assert not cb.startswith(removed_prefixes)
+
+    assert not hasattr(report_handlers, "cb_chat_list")
+    assert not hasattr(report_handlers, "cb_chat_detail")
+    assert not hasattr(report_handlers, "cb_send_html")

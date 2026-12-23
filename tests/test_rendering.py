@@ -1,4 +1,4 @@
-"""Tests for Pillow PNG cards, Telegram HTML slides, and standalone HTML reports."""
+"""Tests for Pillow PNG cards and Telegram HTML slides."""
 
 import io
 
@@ -7,8 +7,7 @@ from PIL import Image
 from tg_wrapped.analytics.engine import analyze_stream
 from tg_wrapped.rendering.cards import CARD_NAMES, render_all_cards
 from tg_wrapped.rendering.fonts import sanitize_for_card
-from tg_wrapped.rendering.html_report import render_html_report
-from tg_wrapped.rendering.text_slides import TOTAL_SLIDES, render_chat_detail, render_slide
+from tg_wrapped.rendering.text_slides import TOTAL_SLIDES, render_slide
 from tg_wrapped.sources.demo import iter_demo_chats
 
 
@@ -39,15 +38,3 @@ def test_render_text_slides_and_html_escaping() -> None:
         txt = render_slide(report, idx)
         assert 50 < len(txt) < 4096
         assert "<script>" not in txt
-
-    detail = render_chat_detail(report, 0)
-    assert "Детализация по чату" in detail
-
-
-def test_render_standalone_html_report() -> None:
-    report = _demo_report()
-    html_out = render_html_report(report)
-    assert html_out.startswith("<!DOCTYPE html>")
-    assert "<script>alert(1)</script>" not in html_out
-    assert "heatmap-svg" in html_out
-    assert "Telegram Wrapped 2026" in html_out

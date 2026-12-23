@@ -12,7 +12,6 @@ from tg_wrapped.analytics.engine import analyze_stream
 from tg_wrapped.config import load_settings
 from tg_wrapped.models import MultiYearResult, YearWrappedReport
 from tg_wrapped.rendering.cards import render_all_cards
-from tg_wrapped.rendering.html_report import render_html_report
 from tg_wrapped.sources.demo import iter_demo_chats
 from tg_wrapped.sources.telegram_export import (
     ExportValidationError,
@@ -22,17 +21,13 @@ from tg_wrapped.sources.telegram_export import (
 
 
 def _write_report_artifacts(report: YearWrappedReport, output_dir: Path) -> list[Path]:
-    """Write JSON, HTML, and 5 PNG story cards for a report into output_dir."""
+    """Write JSON and 5 PNG story cards for a report into output_dir."""
     output_dir.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
 
     json_path = output_dir / f"wrapped_{report.year}.json"
     json_path.write_text(report.model_dump_json(indent=2), encoding="utf-8")
     written.append(json_path)
-
-    html_path = output_dir / f"wrapped_{report.year}.html"
-    html_path.write_text(render_html_report(report), encoding="utf-8")
-    written.append(html_path)
 
     for fname, png_bytes in render_all_cards(report):
         card_path = output_dir / fname
@@ -255,7 +250,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_analyze.add_argument("--year", type=int, default=None, help="Год для отчёта (по умолчанию последний в файле)")
     p_analyze.add_argument("--user-id", default=None, help="ID владельца (например, user12345)")
     p_analyze.add_argument("--user-name", default=None, help="Имя владельца в экспорте")
-    p_analyze.add_argument("--output", default="output", help="Папка для сохранения карточек, HTML и JSON")
+    p_analyze.add_argument("--output", default="output", help="Папка для сохранения карточек и JSON")
 
     p_demo = sub.add_parser("demo", help="Сгенерировать демонстрационные итоги года")
     p_demo.add_argument("--year", type=int, default=2026, help="Год для демо-отчёта")

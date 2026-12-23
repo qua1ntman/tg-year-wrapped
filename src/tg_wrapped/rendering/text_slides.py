@@ -1,10 +1,10 @@
-"""Telegram HTML text slide formatters (8 slides + per-chat detail + share summary)."""
+"""Telegram HTML text slide formatters (8 slides + share summary)."""
 
 from __future__ import annotations
 
 import html
 
-from tg_wrapped.models import ChatSummary, ChatType, YearWrappedReport
+from tg_wrapped.models import YearWrappedReport
 
 TOTAL_SLIDES = 8
 
@@ -295,12 +295,11 @@ def _slide_7(r: YearWrappedReport) -> str:
 def _slide_8(r: YearWrappedReport) -> str:
     lines = [
         f"🎁 <b>Итоги {r.year} готовы к сохранению!</b>",
-        "<i>Слайд 8/8 — Экспорт и детали</i>",
+        "<i>Слайд 8/8 — Итоги и сохранение</i>",
         "",
         "Что можно сделать прямо сейчас:",
         "• 🖼 Скачать <b>5 PNG-карточек</b> (1080×1350) для Stories или пересылки",
-        "• 🌐 Открыть <b>интерактивный HTML-отчёт</b> с календарём на весь год и поиском",
-        "• 🔍 Посмотреть <b>мини-итоги по каждому из Топ-чатов</b>",
+        "• 💛 Поддержать развитие проекта кнопкой ниже или командой /donate",
         "• 🗑 Полностью удалить сохранённую сводку командой /delete_data",
         "",
         "<b>Короткая открытка для друзей:</b>",
@@ -321,49 +320,6 @@ def render_share_summary(r: YearWrappedReport) -> str:
         f"• Макс. стрик: {r.max_streak_days} дн.\n"
         f"• Архетип: {_e(r.archetype.title)}"
     )
-
-
-def render_chat_detail(r: YearWrappedReport, chat_index: int) -> str:
-    """Render detailed per-chat mini-wrapped card in HTML."""
-    if chat_index < 0 or chat_index >= len(r.top_chats_all):
-        return "Чат не найден в отчёте."
-    c: ChatSummary = r.top_chats_all[chat_index]
-    type_labels = {
-        ChatType.PERSONAL: "Личный диалог",
-        ChatType.GROUP: "Групповой чат",
-        ChatType.SAVED: "Избранное",
-    }
-    my_pct = round(c.my_share * 100, 1)
-    other_pct = round(100 - my_pct, 1)
-    lines = [
-        f"🔍 <b>Детализация по чату: {_e(c.title)}</b> ({r.year})",
-        f"<i>{type_labels.get(c.chat_type, 'Чат')}</i>",
-        "",
-        f"💬 Всего сообщений: <b>{_num(c.total_messages)}</b>",
-        f"📤 Отправлено тобой: <b>{_num(c.my_messages)}</b> ({my_pct}%)",
-        f"📥 От собеседника/участников: <b>{_num(c.other_messages)}</b> ({other_pct}%)",
-    ]
-    if c.top_word:
-        lines.append(f"🗣 Твоё слово года в этом чате: «<b>{_e(c.top_word)}</b>»")
-    if c.peak_month:
-        lines.append(f"📈 Самый активный месяц: <b>{_MONTHS_NOM[c.peak_month - 1]}</b>")
-    if c.night_messages > 0:
-        lines.append(f"🌙 Ночных сообщений (00:00–05:59): <b>{_num(c.night_messages)}</b>")
-    if c.chat_type == ChatType.PERSONAL:
-        lines.append(
-            f"🚀 Начинали диалог после паузы: ты <b>{c.initiated_by_me}</b> раз(а), "
-            f"тебе <b>{c.initiated_by_other}</b> раз(а)"
-        )
-        if c.my_median_reply_sec is not None:
-            lines.append(f"⏱ Твоя медиана ответа: <b>{_fmt_duration(c.my_median_reply_sec)}</b>")
-        if c.other_median_reply_sec is not None:
-            lines.append(f"⚡ Медиана ответа собеседника: <b>{_fmt_duration(c.other_median_reply_sec)}</b>")
-    if c.voice_seconds > 0 or c.media_count > 0:
-        lines.append(
-            f"📎 Твоих медиафайлов: <b>{c.media_count}</b>  |  "
-            f"Голосовых/кружков: <b>{_fmt_duration(c.voice_seconds)}</b>"
-        )
-    return "\n".join(lines)
 
 
 _SLIDE_FUNCS = (

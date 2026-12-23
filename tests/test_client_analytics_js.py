@@ -12,7 +12,6 @@ import pytest
 from tg_wrapped.analytics.engine import analyze_stream
 from tg_wrapped.models import YearWrappedReport
 from tg_wrapped.rendering.cards import render_all_cards
-from tg_wrapped.rendering.html_report import render_html_report
 from tg_wrapped.rendering.text_slides import render_slide
 from tg_wrapped.sources.telegram_export import iter_telegram_export
 
@@ -223,8 +222,6 @@ def test_js_analytics_engine_matches_python_report_and_renderers(tmp_path: Path)
     # Verify Python renderers accept the JS-generated report without errors
     slide_0 = render_slide(js_r26, 0)
     assert "2026" in slide_0
-    html_out = render_html_report(js_r26)
-    assert "<!DOCTYPE html>" in html_out
     cards = render_all_cards(js_r26)
     assert len(cards) == 5
 
@@ -271,5 +268,4 @@ console.log(encoded);
     assert decoded.top_chat_by_me is not None
     assert decoded.top_chat_by_me.title == demo_rep.top_chat_by_me.title
     assert len(render_all_cards(decoded)) == 5
-    assert "<!DOCTYPE html>" in render_html_report(decoded)
     assert "2026" in render_slide(decoded, 0)
